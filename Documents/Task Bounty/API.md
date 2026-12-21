@@ -284,8 +284,19 @@ the reference without fetching or validating the external content.
 
 **Emits:** `DisputeEvidenceRegistered`
 
-Use `getDisputeEvidenceReferences(disputeId)` to retrieve all references,
-including the submitter and registration timestamp.
+---
+
+#### `getDisputeEvidenceReferences`
+```solidity
+function getDisputeEvidenceReferences(uint64 disputeId)
+    external
+    view
+    returns (DisputeEvidenceReference[] memory references)
+```
+
+Return all evidence references registered for an existing dispute, in
+registration order. Each record contains the dispute ID, submitter, reference,
+and ledger timestamp.
 
 ---
 
