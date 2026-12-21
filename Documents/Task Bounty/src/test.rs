@@ -5,7 +5,7 @@ use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger, LedgerInfo},
     token, Address, Env, String, Symbol, TryIntoVal,
 };
-use types::{SubmissionStatus, TaskStatus};
+use types::{DisputeOutcome, SubmissionStatus, TaskStatus};
 
 fn create_token_contract<'a>(env: &Env, admin: &Address) -> token::Client<'a> {
     let token_address = env.register_stellar_asset_contract(admin.clone());
@@ -786,6 +786,18 @@ fn test_get_dispute_returns_correct_fields() {
     assert_eq!(dispute.submission_id, submission_id);
     assert_eq!(dispute.raiser, contributor);
     assert_eq!(dispute.status, DisputeStatus::Open);
+}
+
+#[test]
+fn test_supported_dispute_outcomes_are_exposed() {
+    let (env, _, _, _, _, _, contract_id) = setup_test_with_resolver();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+
+    let outcomes = client.get_supported_dispute_outcomes();
+    assert_eq!(outcomes.len(), 3);
+    assert_eq!(outcomes.get(0), Some(DisputeOutcome::ContributorPrevails));
+    assert_eq!(outcomes.get(1), Some(DisputeOutcome::TaskPosterPrevails));
+    assert_eq!(outcomes.get(2), Some(DisputeOutcome::NoChange));
 }
 
 #[test]

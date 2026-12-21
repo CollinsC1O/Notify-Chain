@@ -32,6 +32,18 @@ pub enum DisputeStatus {
     Escalated, // Resolution deadline passed without resolution
 }
 
+/// Supported classifications for a dispute resolution.
+///
+/// These classifications describe which party the decision favors; they do
+/// not themselves release payment or change submission status.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum DisputeOutcome {
+    ContributorPrevails,
+    TaskPosterPrevails,
+    NoChange,
+}
+
 /// Task structure
 ///
 /// # Field ordering (storage optimization)

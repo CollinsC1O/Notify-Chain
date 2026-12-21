@@ -260,6 +260,15 @@ impl TaskBountyContract {
         dispute::resolve_dispute(&env, dispute_id, resolver, ruling)
     }
 
+    /// Return the outcome classifications supported by this contract.
+    pub fn get_supported_dispute_outcomes(env: Env) -> Vec<types::DisputeOutcome> {
+        let mut outcomes = Vec::new(&env);
+        outcomes.push_back(types::DisputeOutcome::ContributorPrevails);
+        outcomes.push_back(types::DisputeOutcome::TaskPosterPrevails);
+        outcomes.push_back(types::DisputeOutcome::NoChange);
+        outcomes
+    }
+
     /// Escalate a dispute whose resolution deadline has elapsed.
     /// Anyone may trigger escalation once the deadline has passed.
     pub fn escalate_dispute(env: Env, dispute_id: u64, escalated_by: Address) {
