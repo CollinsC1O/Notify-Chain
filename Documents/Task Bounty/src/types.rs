@@ -44,6 +44,20 @@ pub enum DisputeOutcome {
     NoChange,
 }
 
+/// Structured reference to evidence associated with a dispute.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DisputeEvidenceReference {
+    /// Dispute associated with this reference.
+    pub dispute_id: u64,
+    /// Participant who registered the reference.
+    pub submitted_by: Address,
+    /// External URI or content address for the evidence.
+    pub reference: String,
+    /// Ledger timestamp when the reference was registered.
+    pub submitted_at: u64,
+}
+
 /// Task structure
 ///
 /// # Field ordering (storage optimization)
@@ -215,5 +229,7 @@ pub enum Error {
     NoPendingTransfer = 25,
     TransferAlreadyPending = 26,
     SubmissionAlreadyAcknowledged = 27,
+    InvalidDisputeStatus = 28,
+    InvalidEvidenceReference = 29,
 
 }

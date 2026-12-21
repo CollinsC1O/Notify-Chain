@@ -1,5 +1,6 @@
 use crate::types::{
-    ApiCredential, ApiCredentialRotation, Dispute, Submission, SubmissionAcknowledgement, Task,
+    ApiCredential, ApiCredentialRotation, Dispute, DisputeEvidenceReference, Submission,
+    SubmissionAcknowledgement, Task,
 };
 use soroban_sdk::{Address, Env, Vec};
 
@@ -106,6 +107,27 @@ pub fn set_dispute(env: &Env, dispute: &Dispute) {
 pub fn dispute_exists(env: &Env, dispute_id: u64) -> bool {
     let key = (DISPUTE_COUNTER, dispute_id);
     env.storage().persistent().has(&key)
+}
+
+pub fn get_dispute_evidence_references(
+    env: &Env,
+    dispute_id: u64,
+) -> Vec<DisputeEvidenceReference> {
+    let key = ("DISP_EVIDENCE", dispute_id);
+    env.storage()
+        .persistent()
+        .get(&key)
+        .unwrap_or(Vec::new(env))
+}
+
+pub fn add_dispute_evidence_reference(
+    env: &Env,
+    evidence_reference: &DisputeEvidenceReference,
+) {
+    let key = ("DISP_EVIDENCE", evidence_reference.dispute_id);
+    let mut references = get_dispute_evidence_references(env, evidence_reference.dispute_id);
+    references.push_back(evidence_reference.clone());
+    env.storage().persistent().set(&key, &references);
 }
 
 pub fn has_active_dispute(env: &Env, task_id: u64, submission_id: u64) -> bool {

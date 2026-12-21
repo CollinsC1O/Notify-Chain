@@ -125,6 +125,25 @@ pub fn emit_dispute_resolved(
     );
 }
 
+/// Emit DisputeEvidenceRegistered event
+pub fn emit_dispute_evidence_registered(
+    env: &Env,
+    dispute_id: u64,
+    submitter: &Address,
+    reference: &String,
+    submitted_at: u64,
+) {
+    env.events().publish(
+        (symbol_short!("disp"), symbol_short!("evidence")),
+        (
+            dispute_id,
+            submitter.clone(),
+            reference.clone(),
+            submitted_at,
+        ),
+    );
+}
+
 /// Emit DisputeEscalated event — fired when the resolution deadline expires
 /// and an authorized party triggers escalation.
 pub fn emit_dispute_escalated(

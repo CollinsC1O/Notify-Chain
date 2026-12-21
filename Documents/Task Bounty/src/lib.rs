@@ -260,6 +260,21 @@ impl TaskBountyContract {
         dispute::resolve_dispute(&env, dispute_id, resolver, ruling)
     }
 
+    /// Register an HTTPS or IPFS evidence reference for an open dispute.
+    pub fn register_dispute_evidence(
+        env: Env,
+        dispute_id: u64,
+        submitter: Address,
+        reference: String,
+    ) {
+        submitter.require_auth();
+        if storage::is_paused(&env) {
+            panic_with_error!(env, types::Error::ContractPaused);
+        }
+
+        dispute::register_evidence_reference(&env, dispute_id, submitter, reference)
+    }
+
     /// Return the outcome classifications supported by this contract.
     pub fn get_supported_dispute_outcomes(env: Env) -> Vec<types::DisputeOutcome> {
         let mut outcomes = Vec::new(&env);
@@ -279,6 +294,14 @@ impl TaskBountyContract {
     /// Returns the dispute record for the given dispute id.
     pub fn get_dispute(env: Env, dispute_id: u64) -> Dispute {
         dispute::get_dispute(&env, dispute_id)
+    }
+
+    /// Return the evidence references associated with an existing dispute.
+    pub fn get_dispute_evidence_references(
+        env: Env,
+        dispute_id: u64,
+    ) -> Vec<types::DisputeEvidenceReference> {
+        dispute::get_evidence_references(&env, dispute_id)
     }
 
     /// Returns true if the resolution deadline for the given dispute has elapsed.

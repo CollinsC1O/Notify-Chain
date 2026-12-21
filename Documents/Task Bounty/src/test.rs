@@ -789,6 +789,143 @@ fn test_get_dispute_returns_correct_fields() {
 }
 
 #[test]
+fn test_dispute_evidence_query_starts_empty() {
+    let (env, poster, contributor, _, _, token_client, contract_id) =
+        setup_test_with_resolver();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let (_, _, dispute_id) =
+        create_disputed_task(&env, &client, &poster, &contributor, &token_client.address);
+
+    assert!(client
+        .get_dispute_evidence_references(&dispute_id)
+        .is_empty());
+}
+
+#[test]
+#[should_panic(expected = "DisputeNotFound")]
+fn test_dispute_evidence_query_rejects_unknown_dispute() {
+    let (env, _, _, _, _, _, contract_id) = setup_test_with_resolver();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+
+    client.get_dispute_evidence_references(&99u64);
+}
+
+#[test]
+fn test_dispute_participants_can_register_evidence() {
+    let (env, poster, contributor, _, _, token_client, contract_id) =
+        setup_test_with_resolver();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let (_, _, dispute_id) =
+        create_disputed_task(&env, &client, &poster, &contributor, &token_client.address);
+    let poster_reference = String::from_str(&env, "https://example.com/evidence");
+    let contributor_reference = String::from_str(&env, "ipfs://bafybeievidence");
+
+    client.register_dispute_evidence(&dispute_id, &poster, &poster_reference);
+    client.register_dispute_evidence(&dispute_id, &contributor, &contributor_reference);
+
+    let references = client.get_dispute_evidence_references(&dispute_id);
+    assert_eq!(references.len(), 2);
+    let first = references.get(0).unwrap();
+    assert_eq!(first.dispute_id, dispute_id);
+    assert_eq!(first.submitted_by, poster);
+    assert_eq!(first.reference, poster_reference);
+    assert_eq!(first.submitted_at, env.ledger().timestamp());
+    let second = references.get(1).unwrap();
+    assert_eq!(second.submitted_by, contributor);
+    assert_eq!(second.reference, contributor_reference);
+
+    let events = env.events().all();
+    let (_contract, topics, data) = events.last().unwrap();
+    let topic: Symbol = topics.get(0).unwrap().try_into_val(&env).unwrap();
+    let action: Symbol = topics.get(1).unwrap().try_into_val(&env).unwrap();
+    assert_eq!(topic, soroban_sdk::symbol_short!("disp"));
+    assert_eq!(action, soroban_sdk::symbol_short!("evidence"));
+    let (event_dispute_id, event_submitter, event_reference, event_submitted_at): (
+        u64,
+        Address,
+        String,
+        u64,
+    ) = data.try_into_val(&env).unwrap();
+    assert_eq!(event_dispute_id, dispute_id);
+    assert_eq!(event_submitter, contributor);
+    assert_eq!(event_reference, second.reference);
+    assert_eq!(event_submitted_at, second.submitted_at);
+}
+
+#[test]
+fn test_non_participant_cannot_register_dispute_evidence() {
+    let (env, poster, contributor, _, _, token_client, contract_id) =
+        setup_test_with_resolver();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let (_, _, dispute_id) =
+        create_disputed_task(&env, &client, &poster, &contributor, &token_client.address);
+    let attacker = Address::generate(&env);
+
+    assert!(client
+        .try_register_dispute_evidence(
+            &dispute_id,
+            &attacker,
+            &String::from_str(&env, "https://example.com/evidence"),
+        )
+        .is_err());
+    assert!(client
+        .get_dispute_evidence_references(&dispute_id)
+        .is_empty());
+}
+
+#[test]
+fn test_invalid_evidence_reference_is_rejected() {
+    let (env, poster, contributor, _, _, token_client, contract_id) =
+        setup_test_with_resolver();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let (_, _, dispute_id) =
+        create_disputed_task(&env, &client, &poster, &contributor, &token_client.address);
+
+    for reference in ["", "ftp://example.com/evidence", "https://", "ipfs://"] {
+        assert!(client
+            .try_register_dispute_evidence(
+                &dispute_id,
+                &poster,
+                &String::from_str(&env, reference),
+            )
+            .is_err());
+    }
+    let oversized_reference = [b'a'; 2049];
+    assert!(client
+        .try_register_dispute_evidence(
+            &dispute_id,
+            &poster,
+            &String::from_bytes(&env, &oversized_reference),
+        )
+        .is_err());
+    assert!(client
+        .get_dispute_evidence_references(&dispute_id)
+        .is_empty());
+}
+
+#[test]
+fn test_resolved_dispute_rejects_evidence_registration() {
+    let (env, poster, contributor, _, resolver, token_client, contract_id) =
+        setup_test_with_resolver();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let (_, _, dispute_id) =
+        create_disputed_task(&env, &client, &poster, &contributor, &token_client.address);
+    client.resolve_dispute(
+        &dispute_id,
+        &resolver,
+        &String::from_str(&env, "Contributor wins"),
+    );
+
+    assert!(client
+        .try_register_dispute_evidence(
+            &dispute_id,
+            &poster,
+            &String::from_str(&env, "https://example.com/evidence"),
+        )
+        .is_err());
+}
+
+#[test]
 fn test_supported_dispute_outcomes_are_exposed() {
     let (env, _, _, _, _, _, contract_id) = setup_test_with_resolver();
     let client = TaskBountyContractClient::new(&env, &contract_id);

@@ -268,6 +268,27 @@ bounty.raiseDispute(1, 1, "Work does not meet stated requirements");
 
 ---
 
+#### `registerDisputeEvidence`
+```solidity
+function registerDisputeEvidence(
+    uint64 disputeId,
+    address submitter,
+    string calldata reference
+) external
+```
+
+Attach an external evidence reference to an open dispute. Only the task poster
+or submission contributor may register evidence. References must be non-empty,
+at most 2048 bytes, and start with `https://` or `ipfs://`. The contract stores
+the reference without fetching or validating the external content.
+
+**Emits:** `DisputeEvidenceRegistered`
+
+Use `getDisputeEvidenceReferences(disputeId)` to retrieve all references,
+including the submitter and registration timestamp.
+
+---
+
 #### `getTask`
 ```solidity
 function getTask(uint256 taskId) 
@@ -813,6 +834,17 @@ Emitted when a dispute is raised.
 
 ---
 
+#### `DisputeEvidenceRegistered`
+```text
+Topics: ("disp", "evidence")
+Data: (disputeId, submitter, reference, submittedAt)
+```
+
+Emitted after an authorized participant registers a reference for an open
+dispute.
+
+---
+
 ### DisputeResolver Events
 
 #### `DisputeCreated`
@@ -866,7 +898,8 @@ Emitted when a dispute is resolved.
 
 - `Unauthorized()`: Caller not authorized
 - `DisputeNotFound()`: Dispute doesn't exist
-- `InvalidDisputeStatus()`: Dispute not in correct status
+- `InvalidDisputeStatus()`: Dispute is not in the required status
+- `InvalidEvidenceReference()`: Evidence reference format or length is invalid
 - `DisputeAlreadyExists()`: Dispute already exists for submission
 
 ---
