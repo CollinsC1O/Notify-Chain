@@ -12,6 +12,7 @@ import { NotificationSearchPage } from './pages/NotificationSearchPage';
 import { NotificationPreferencesPage } from './pages/NotificationPreferencesPage';
 import { TemplatesPage } from './pages/TemplatesPage';
 import { ChannelDetailsPage } from './pages/ChannelDetailsPage';
+import { DestinationOverviewPanel } from './components/DestinationOverviewPanel';
 import { RpcBenchmarkPage } from './pages/RpcBenchmarkPage';
 
 import { ThemeToggle } from './components/ThemeToggle';
@@ -292,6 +293,13 @@ function renderPanel(tab: Tab, events: any[]) {
       return (
         <ErrorBoundary section="Channel Details">
           <ChannelDetailsPage />
+        </ErrorBoundary>
+      );
+
+    case 'destinations':
+      return (
+        <ErrorBoundary section="Notification Destinations">
+          <DestinationOverviewPanel />
         </ErrorBoundary>
       );
 

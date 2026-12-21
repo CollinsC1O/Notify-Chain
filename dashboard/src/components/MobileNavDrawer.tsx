@@ -23,6 +23,7 @@ export type Tab =
   | 'preferences'
   | 'templates'
   | 'channels'
+  | 'destinations'
   | 'rpc-benchmark';
 
 export interface NavItem {
@@ -85,6 +86,11 @@ export const NAV_ITEMS: NavItem[] = [
   {
     id: 'channels',
     label: 'Channels',
+    group: 'Search & Config',
+  },
+  {
+    id: 'destinations',
+    label: 'Destinations',
     group: 'Search & Config',
   },
   {
