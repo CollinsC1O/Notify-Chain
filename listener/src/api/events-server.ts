@@ -16,7 +16,6 @@ import {
   DestinationValidationError,
 } from '../services/destination-service';
 import { handleDestinationRoutes, resolveDestinationOwnerId } from './destinations-api';
-import { authorizeRequest, type AuthPrincipal } from './api-key-auth';
 import { NotificationType } from '../types/scheduled-notification';
 import { ScheduleValidationError, toScheduleValidationResponse } from '../services/schedule-validator';
 import {
@@ -36,7 +35,6 @@ import {
   handleQueryTimeout,
   ApiError,
 } from './error-handler';
-import { applyRequestIdMiddleware } from '../middleware/request-id';
 import { validateContentType, getMimeType } from '../middleware/content-type';
 import { NotificationHistoryService } from '../services/notification-history';
 import { SearchSuggestionService } from '../services/search-suggestion';
@@ -117,7 +115,8 @@ import { WebhookNotificationProvider } from '../services/providers/webhook-provi
 import { ProviderHealthResult } from '../types/provider-capabilities';
 import { EVENT_STREAM_PATH, handleEventStream } from './event-stream';
 import { resolveLocalDateTime } from '../services/local-schedule';
-import { redactSensitiveFields } from '../utils/redact';
+import { redactValue } from '../utils/redact';
+import { validateCsrfSecret, handleCsrfProtection } from './csrf-protection';
 
 export interface EventsServerOptions {
   port: number;
@@ -1276,7 +1275,7 @@ export function createEventsServer(options: EventsServerOptions): http.Server {
         logger.warn('Rejected non-admin access to audit history', {
           requestId,
           correlationId,
-          actor: principal?.name ?? principal?.id ?? 'unknown',
+          actor: (principal ? principalClientId(principal) : undefined) ?? 'unknown',
         });
         sendErr(res, 403, 'Forbidden: administrator role required', ErrorCode.FORBIDDEN);
         return;
@@ -1338,7 +1337,7 @@ export function createEventsServer(options: EventsServerOptions): http.Server {
         );
 
         const records = rows.map((row) => {
-          const redacted = redactSensitiveFields(row) as Record<string, unknown>;
+          const redacted = redactValue(row) as Record<string, unknown>;
           const ts = redacted.timestamp;
           return {
             ...redacted,
@@ -1611,18 +1610,14 @@ export function createEventsServer(options: EventsServerOptions): http.Server {
                     : NotificationType.WEBHOOK;
             }
           }
-          }
-
-          }
 
           let executeAt: Date;
-          let timezone: string = data.timeZone ?? 'UTC';
-          let metadata = data.metadata;
           // Normalized timezone reported back in the response (#1162). Local
           // schedules echo the IANA zone the client supplied; a plain
           // `executeAt` is already an absolute instant, stored and reported
           // in UTC.
           let timezone = 'UTC';
+          let metadata = data.metadata;
           if (data.timeZone != null || data.localDateTime != null) {
             if (typeof data.timeZone !== 'string' || typeof data.localDateTime !== 'string') {
               res.writeHead(400, { 'Content-Type': 'application/json' });
