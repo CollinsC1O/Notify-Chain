@@ -1,10 +1,8 @@
 import type { WebhookDelivery } from '../types/webhook';
 import { generateMockWebhookDeliveries } from '../utils/webhookData';
+import { getEventsApiBaseUrl } from '../config/eventsApiUrl';
 
-const BASE_URL =
-  (typeof import.meta !== 'undefined' &&
-    (import.meta as { env?: Record<string, string> }).env?.VITE_EVENTS_API_URL) ||
-  'http://localhost:8787';
+const BASE_URL = getEventsApiBaseUrl();
 
 export interface WebhookDeliveryResponse {
   deliveries: WebhookDelivery[];
@@ -20,7 +18,7 @@ export interface WebhookApiFailureInjection {
   status?: number;
 }
 
-let failureInjection: WebhookApiFailureInjection { failures: 0 } = { failures: 0 };
+let failureInjection: WebhookApiFailureInjection = { failures: 0 };
 let remainingFailures = 0;
 
 /**
@@ -59,9 +57,7 @@ function shouldInjectFailure(): boolean {
 export async function fetchWebhookDeliveries(): Promise<WebhookDeliveryResponse> {
   if (shouldInjectFailure()) {
     const status = failureInjection.status ?? 500;
-    const message =
-      failureInjection.message ??
-      `Failed to fetch webhook deliveries: ${status}`;
+    const message = failureInjection.message ?? `Failed to fetch webhook deliveries: ${status}`;
     throw new Error(message);
   }
 
