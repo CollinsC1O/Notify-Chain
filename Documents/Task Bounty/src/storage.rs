@@ -1,4 +1,6 @@
-use crate::types::{ApiCredential, ApiCredentialRotation, Dispute, Submission, Task};
+use crate::types::{
+    ApiCredential, ApiCredentialRotation, Dispute, Submission, SubmissionAcknowledgement, Task,
+};
 use soroban_sdk::{Address, Env, Vec};
 
 // Storage keys (instance-level, string slices)
@@ -44,6 +46,23 @@ pub fn set_submission(env: &Env, submission: &Submission) {
 pub fn submission_exists(env: &Env, submission_id: u64) -> bool {
     let key = (SUBMISSION_COUNTER, submission_id);
     env.storage().persistent().has(&key)
+}
+
+// Submission acknowledgement storage
+pub fn get_submission_acknowledgement(
+    env: &Env,
+    submission_id: u64,
+) -> Option<SubmissionAcknowledgement> {
+    let key = ("SUB_ACK", submission_id);
+    env.storage().persistent().get(&key)
+}
+
+pub fn set_submission_acknowledgement(
+    env: &Env,
+    acknowledgement: &SubmissionAcknowledgement,
+) {
+    let key = ("SUB_ACK", acknowledgement.submission_id);
+    env.storage().persistent().set(&key, acknowledgement);
 }
 
 // Task submissions mapping

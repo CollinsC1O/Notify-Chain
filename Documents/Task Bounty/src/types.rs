@@ -88,6 +88,16 @@ pub struct Submission {
     pub status: SubmissionStatus,
 }
 
+/// Record confirming that the task poster received a submission for review.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SubmissionAcknowledgement {
+    pub task_id: u64,
+    pub submission_id: u64,
+    pub acknowledged_by: Address,
+    pub acknowledged_at: u64,
+}
+
 /// Dispute structure
 ///
 /// # Field ordering
@@ -192,5 +202,6 @@ pub enum Error {
     InvalidResolutionPeriod = 24,
     NoPendingTransfer = 25,
     TransferAlreadyPending = 26,
+    SubmissionAlreadyAcknowledged = 27,
 
 }

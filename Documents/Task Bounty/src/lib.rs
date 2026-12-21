@@ -164,6 +164,17 @@ impl TaskBountyContract {
         submission::approve_submission(&env, task_id, submission_id, poster)
     }
 
+    /// Acknowledge receipt of a pending submission without approving it.
+    /// Only the task poster may acknowledge, and a second acknowledgement fails.
+    pub fn acknowledge_submission(env: Env, task_id: u64, submission_id: u64, poster: Address) {
+        poster.require_auth();
+        if storage::is_paused(&env) {
+            panic_with_error!(env, types::Error::ContractPaused);
+        }
+
+        submission::acknowledge_submission(&env, task_id, submission_id, poster)
+    }
+
     pub fn reject_submission(
         env: Env,
         task_id: u64,
@@ -194,6 +205,14 @@ impl TaskBountyContract {
 
     pub fn get_submission(env: Env, submission_id: u64) -> Submission {
         storage::get_submission(&env, submission_id)
+    }
+
+    /// Return the receipt acknowledgement for a submission, if one exists.
+    pub fn get_submission_acknowledgement(
+        env: Env,
+        submission_id: u64,
+    ) -> Option<types::SubmissionAcknowledgement> {
+        storage::get_submission_acknowledgement(&env, submission_id)
     }
 
     pub fn get_task_submissions(env: Env, task_id: u64) -> Vec<u64> {

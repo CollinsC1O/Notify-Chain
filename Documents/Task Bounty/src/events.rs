@@ -25,7 +25,26 @@ pub fn emit_work_submitted(
 ) {
     env.events().publish(
         (symbol_short!("work"), symbol_short!("submit")),
-        (task_id, submission_id, contributor.clone(), work_url.clone()),
+        (
+            task_id,
+            submission_id,
+            contributor.clone(),
+            work_url.clone(),
+        ),
+    );
+}
+
+/// Emit SubmissionAcknowledged event
+pub fn emit_submission_acknowledged(
+    env: &Env,
+    task_id: u64,
+    submission_id: u64,
+    poster: &Address,
+    acknowledged_at: u64,
+) {
+    env.events().publish(
+        (symbol_short!("sub"), symbol_short!("received")),
+        (task_id, submission_id, poster.clone(), acknowledged_at),
     );
 }
 

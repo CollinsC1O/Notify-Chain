@@ -2,8 +2,8 @@
 
 use super::*;
 use soroban_sdk::{
-    testutils::{Address as _, Ledger, LedgerInfo},
-    token, Address, Env, String,
+    testutils::{Address as _, Events as _, Ledger, LedgerInfo},
+    token, Address, Env, String, Symbol, TryIntoVal,
 };
 use types::{SubmissionStatus, TaskStatus};
 
@@ -249,6 +249,107 @@ fn test_approve_submission() {
 
     let submission = client.get_submission(&submission_id);
     assert_eq!(submission.status, SubmissionStatus::Approved);
+}
+
+#[test]
+fn test_acknowledge_submission_records_receipt_without_approval() {
+    let (env, poster, contributor, _, token_client, contract_id) = setup_test();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let task_id = client.create_task(
+        &poster,
+        &String::from_str(&env, "Task"),
+        &String::from_str(&env, "Description"),
+        &token_client.address,
+        &10_000_000,
+        &(env.ledger().timestamp() + 86400),
+        &1,
+    );
+    let submission_id = client.submit_work(
+        &task_id,
+        &contributor,
+        &String::from_str(&env, "ipfs://QmXxxx"),
+        &String::from_str(&env, "Work"),
+    );
+
+    client.acknowledge_submission(&task_id, &submission_id, &poster);
+
+    let acknowledgement = client
+        .get_submission_acknowledgement(&submission_id)
+        .unwrap();
+    assert_eq!(acknowledgement.task_id, task_id);
+    assert_eq!(acknowledgement.submission_id, submission_id);
+    assert_eq!(acknowledgement.acknowledged_by, poster);
+    assert_eq!(acknowledgement.acknowledged_at, env.ledger().timestamp());
+    assert_eq!(
+        client.get_submission(&submission_id).status,
+        SubmissionStatus::Pending
+    );
+
+    let events = env.events().all();
+    let (_contract, topics, data) = events.last().unwrap();
+    let topic: Symbol = topics.get(0).unwrap().try_into_val(&env).unwrap();
+    let action: Symbol = topics.get(1).unwrap().try_into_val(&env).unwrap();
+    assert_eq!(topic, soroban_sdk::symbol_short!("sub"));
+    assert_eq!(action, soroban_sdk::symbol_short!("received"));
+    let (event_task_id, event_submission_id, event_poster, event_timestamp): (
+        u64,
+        u64,
+        Address,
+        u64,
+    ) = data.try_into_val(&env).unwrap();
+    assert_eq!(event_task_id, task_id);
+    assert_eq!(event_submission_id, submission_id);
+    assert_eq!(event_poster, poster);
+    assert_eq!(event_timestamp, acknowledgement.acknowledged_at);
+}
+
+#[test]
+#[should_panic(expected = "SubmissionAlreadyAcknowledged")]
+fn test_acknowledge_submission_twice_fails() {
+    let (env, poster, contributor, _, token_client, contract_id) = setup_test();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let task_id = client.create_task(
+        &poster,
+        &String::from_str(&env, "Task"),
+        &String::from_str(&env, "Description"),
+        &token_client.address,
+        &10_000_000,
+        &(env.ledger().timestamp() + 86400),
+        &1,
+    );
+    let submission_id = client.submit_work(
+        &task_id,
+        &contributor,
+        &String::from_str(&env, "ipfs://QmXxxx"),
+        &String::from_str(&env, "Work"),
+    );
+
+    client.acknowledge_submission(&task_id, &submission_id, &poster);
+    client.acknowledge_submission(&task_id, &submission_id, &poster);
+}
+
+#[test]
+#[should_panic(expected = "Unauthorized")]
+fn test_acknowledge_submission_requires_task_poster() {
+    let (env, poster, contributor, _, token_client, contract_id) = setup_test();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let task_id = client.create_task(
+        &poster,
+        &String::from_str(&env, "Task"),
+        &String::from_str(&env, "Description"),
+        &token_client.address,
+        &10_000_000,
+        &(env.ledger().timestamp() + 86400),
+        &1,
+    );
+    let submission_id = client.submit_work(
+        &task_id,
+        &contributor,
+        &String::from_str(&env, "ipfs://QmXxxx"),
+        &String::from_str(&env, "Work"),
+    );
+
+    client.acknowledge_submission(&task_id, &submission_id, &contributor);
 }
 
 #[test]
