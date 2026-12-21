@@ -1,5 +1,16 @@
 use soroban_sdk::contracterror;
 
+/// Centralized contract error codes.
+///
+/// Every variant carries a stable numeric code exposed to off-chain
+/// consumers via [`code`] / [`from_code`]. Codes must never change
+/// silently; append new variants at the end (codes 48+).
+///
+/// Note: Soroban's contract-error spec entries are capped at 50 cases, so
+/// this enum intentionally stays at exactly 50 variants. Prefer reusing an
+/// existing code over adding a new variant when semantics overlap (for
+/// example, all input-size bound violations share
+/// [`Error::PayloadExceedsMaxLength`]).
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
@@ -59,7 +70,7 @@ pub enum Error {
     NotificationNotExpired = 25,
     /// Triggered when a batch operation exceeds the maximum allowed size.
     BatchTooLarge = 26,
-    /// Triggered when attempting to interact with a revoked notification.
+    /// Triggered when interacting with a revoked notification.
     NotificationRevoked = 27,
     /// Triggered when the caller is not authorized to revoke a notification.
     NotAuthorizedToRevoke = 28,
@@ -100,25 +111,20 @@ pub enum Error {
     NonceExpired = 44,
     /// Triggered when a nonce is bound to a different contract address.
     NonceContractMismatch = 45,
-    /// Triggered when a variable-length input exceeds its configured maximum
-    /// size (e.g. an over-long collection or string). See
-    /// `base::constants` for the per-input bounds.
-    InputTooLarge = 46,
-    /// Triggered when a notification payload or metadata string exceeds
-    /// `MAX_EVENT_PAYLOAD_LEN` / `MAX_TOPIC_LEN`. See `base::constants`.
-    PayloadExceedsMaxLength = 47,
-    /// Triggered when a paginated enumeration request exceeds the maximum
-    /// supported page size (`MAX_ENUMERATION_PAGE_SIZE`).
-    PageLimitExceeded = 46,
-    /// Triggered when the network identifier supplied during initialization or
-    /// validation does not match the expected deployment network.
-    NetworkMismatch = 47,
-    /// Triggered when the network identifier is an empty string.
-    InvalidNetworkId = 48,
     /// Triggered when an operation requires `initialize_admin` to have run first.
     NotInitialized = 46,
     /// Triggered when `initialize_admin` is called more than once.
     AlreadyInitialized = 47,
+    /// Triggered when accepting a group membership invitation whose
+    /// `expires_at` timestamp has been reached or passed.
+    InvitationExpired = 48,
+    /// Triggered when a submission review status update requests a transition
+    /// that is not permitted from the submission's current status.
+    InvalidReviewTransition = 49,
+    /// Triggered when a variable-length input (string, collection, or page
+    /// request) exceeds its documented maximum size. See `base::constants`
+    /// and `MAX_ENUMERATION_PAGE_SIZE` in autoshare_logic.
+    PayloadExceedsMaxLength = 50,
 }
 
 /// Stable numeric code transmitted to off-chain callers on failure.
@@ -178,6 +184,9 @@ pub fn from_code(code: u32) -> Option<Error> {
         45 => Some(Error::NonceContractMismatch),
         46 => Some(Error::NotInitialized),
         47 => Some(Error::AlreadyInitialized),
+        48 => Some(Error::InvitationExpired),
+        49 => Some(Error::InvalidReviewTransition),
+        50 => Some(Error::PayloadExceedsMaxLength),
         _ => None,
     }
 }

@@ -703,6 +703,39 @@ pub struct RecordsCleanedUp {
     /// Admin address that authorized the cleanup.
     #[topic]
     pub admin: Address,
+    #[topic]
+    pub category: NotificationCategory,
+    #[topic]
+    pub priority: NotificationPriority,
+    /// Number of expired records pruned by this call.
+    pub removed_count: u32,
+}
+
+// ============================================================================
+// Network Configuration  (Issue #1196)
+// ============================================================================
+
+/// Emitted when the expected network identifier is locked in at
+/// initialization.
+///
+/// The locked-in value (SHA-256 of the network passphrase) is carried in the
+/// payload so off-chain integrations can compare it against their own
+/// deployment configuration.
+#[contractevent(data_format = "single-value")]
+#[derive(Clone)]
+pub struct NetworkConfigInitialized {
+    /// Admin address that authorized the network lock-in.
+    #[topic]
+    pub admin: Address,
+    #[topic]
+    pub category: NotificationCategory,
+    #[topic]
+    pub priority: NotificationPriority,
+    /// The locked-in network identifier (SHA-256 of network passphrase).
+    pub network_id: BytesN<32>,
+}
+
+// ============================================================================
 // Storage Migration  (Issue #1197)
 // ============================================================================
 
@@ -717,6 +750,36 @@ pub struct StorageMigrationStarted {
     /// Admin address that triggered the migration.
     #[topic]
     pub admin: Address,
+    #[topic]
+    pub category: NotificationCategory,
+    #[topic]
+    pub priority: NotificationPriority,
+    /// Storage version the migration starts from.
+    pub from_version: u32,
+    /// Storage version the migration targets.
+    pub to_version: u32,
+}
+
+/// Emitted when a storage schema migration finishes successfully.
+#[contractevent]
+#[derive(Clone)]
+pub struct StorageMigrationCompleted {
+    /// Admin address that authorized the migration.
+    #[topic]
+    pub admin: Address,
+    #[topic]
+    pub category: NotificationCategory,
+    #[topic]
+    pub priority: NotificationPriority,
+    /// Storage version the migration started from.
+    pub from_version: u32,
+    /// Storage version reached by the migration.
+    pub to_version: u32,
+    /// Ledger timestamp (seconds) when the migration completed.
+    pub migrated_at: u64,
+}
+
+// ============================================================================
 // Operation correlation (issue #1194)
 // ============================================================================
 
@@ -737,10 +800,6 @@ pub struct OperationCorrelated {
     pub category: NotificationCategory,
     #[topic]
     pub priority: NotificationPriority,
-    /// Number of expired records pruned by this call.
-    pub removed_count: u32,
-    /// The locked-in network identifier (SHA-256 of network passphrase).
-    pub network_id: BytesN<32>,
     /// Name of the lifecycle transition (e.g. `notification_scheduled`).
     pub operation: String,
 }
@@ -765,4 +824,128 @@ pub fn publish_operation_correlation(
         operation: String::from_str(env, operation),
     }
     .publish(env);
+}
+
+// ============================================================================
+// Group Membership Invitations
+// ============================================================================
+
+/// Emitted when a group creator issues a membership invitation.
+///
+/// Off-chain consumers can key off `creator` for issuer-based filtering and
+/// read `invitation_id` / `group_id` / `invitee` / `expires_at` from the
+/// payload to track outstanding invitations and their expiry.
+#[contractevent]
+#[derive(Clone)]
+pub struct InvitationCreated {
+    #[topic]
+    pub creator: Address,
+    #[topic]
+    pub category: NotificationCategory,
+    #[topic]
+    pub priority: NotificationPriority,
+    pub invitation_id: BytesN<32>,
+    pub group_id: BytesN<32>,
+    pub invitee: Address,
+    pub expires_at: u64,
+}
+
+/// Emitted when an invitee accepts a group membership invitation.
+///
+/// The invitation record is consumed on acceptance, so the on-chain member
+/// list is the durable source of truth for resulting membership.
+#[contractevent]
+#[derive(Clone)]
+pub struct InvitationAccepted {
+    #[topic]
+    pub invitee: Address,
+    #[topic]
+    pub category: NotificationCategory,
+    #[topic]
+    pub priority: NotificationPriority,
+    pub invitation_id: BytesN<32>,
+    pub group_id: BytesN<32>,
+}
+
+// ============================================================================
+// Submission Review Tracking
+// ============================================================================
+
+/// Emitted when a contributor creates a submission against a bounty task.
+#[contractevent]
+#[derive(Clone)]
+pub struct SubmissionCreated {
+    #[topic]
+    pub submitter: Address,
+    #[topic]
+    pub category: NotificationCategory,
+    #[topic]
+    pub priority: NotificationPriority,
+    pub submission_id: BytesN<32>,
+    pub task_id: BytesN<32>,
+}
+
+/// Emitted whenever a submission's review status changes.
+///
+/// Contributors can track review progress by filtering on `submission_id` and
+/// reading `old_status` / `new_status` from the payload.
+#[contractevent]
+#[derive(Clone)]
+pub struct SubmissionReviewStatusChanged {
+    #[topic]
+    pub submission_id: BytesN<32>,
+    #[topic]
+    pub reviewer: Address,
+    #[topic]
+    pub category: NotificationCategory,
+    #[topic]
+    pub priority: NotificationPriority,
+    pub task_id: BytesN<32>,
+    pub old_status: crate::base::types::ReviewStatus,
+    pub new_status: crate::base::types::ReviewStatus,
+}
+
+// ============================================================================
+// Task Metadata Updates
+// ============================================================================
+
+/// Emitted when a task owner saves a correction to task metadata.
+///
+/// Only descriptive metadata changes; immutable task properties (identifier,
+/// creator, priority, deadlines, lifecycle state) are never altered.
+#[contractevent]
+#[derive(Clone)]
+pub struct TaskMetadataUpdated {
+    #[topic]
+    pub task_id: BytesN<32>,
+    #[topic]
+    pub updater: Address,
+    #[topic]
+    pub category: NotificationCategory,
+    #[topic]
+    pub priority: NotificationPriority,
+    pub updated_at: u64,
+}
+
+// ============================================================================
+// Group Membership Withdrawal
+// ============================================================================
+
+/// Emitted when a group member withdraws their own membership.
+///
+/// `remaining_member_count` reports the size of the member list after the
+/// withdrawal; the withdrawing member's payout share is redistributed across
+/// the remaining members so percentages continue to sum to 100.
+#[contractevent]
+#[derive(Clone)]
+pub struct GroupMemberWithdrawn {
+    #[topic]
+    pub group_id: BytesN<32>,
+    #[topic]
+    pub member: Address,
+    #[topic]
+    pub category: NotificationCategory,
+    #[topic]
+    pub priority: NotificationPriority,
+    pub remaining_member_count: u32,
 }

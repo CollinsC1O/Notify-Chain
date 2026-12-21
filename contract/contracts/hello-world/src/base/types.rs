@@ -228,6 +228,100 @@ pub struct NotificationTemplate {
     pub updated_at: Option<u64>,
 }
 
+// ============================================================================
+// Group Membership Invitations
+// ============================================================================
+
+/// An outstanding invitation to join an AutoShare group.
+///
+/// Invitations carry an absolute ledger timestamp (`expires_at`) after which
+/// they can no longer be accepted. `accept_invitation` compares the stored
+/// timestamp against `env.ledger().timestamp()` via [`crate::base::clock`]
+/// and rejects expired invitations with [`crate::base::errors::Error::InvitationExpired`].
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Invitation {
+    /// Unique invitation identifier.
+    pub id: BytesN<32>,
+    /// Group the invitee would join on acceptance.
+    pub group_id: BytesN<32>,
+    /// Address that issued the invitation (the group creator).
+    pub creator: Address,
+    /// Address being invited.
+    pub invitee: Address,
+    /// Payout percentage assigned to the invitee upon acceptance. The sum of
+    /// all member percentages (including this one) must equal 100.
+    pub percentage: u32,
+    /// Ledger timestamp (seconds) at or after which the invitation is expired.
+    pub expires_at: u64,
+    /// Ledger timestamp (seconds) when the invitation was created.
+    pub created_at: u64,
+}
+
+// ============================================================================
+// Submission Review Tracking
+// ============================================================================
+
+/// Explicit review state of a contributor submission against a bounty task.
+///
+/// Values are fixed-width integers so they serialise compactly on chain and
+/// can be matched exactly by off-chain indexers.
+#[contracttype]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ReviewStatus {
+    /// Submitted and awaiting review (initial state of every submission).
+    Pending = 0,
+    /// A reviewer has opened the submission for review.
+    UnderReview = 1,
+    /// Review finished with acceptance (terminal state).
+    Approved = 2,
+    /// Review finished with rejection (terminal state).
+    Rejected = 3,
+}
+
+/// A contributor submission record for a bounty task, with its review status.
+///
+/// The task owner (the creator of the referenced scheduled notification) is
+/// the only account authorized to advance `status`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SubmissionRecord {
+    /// Unique submission identifier.
+    pub id: BytesN<32>,
+    /// Identifier of the bounty task (scheduled notification) submitted against.
+    pub task_id: BytesN<32>,
+    /// Address that created the submission.
+    pub submitter: Address,
+    /// Current review status of the submission.
+    pub status: ReviewStatus,
+    /// Ledger timestamp (seconds) when the submission was created.
+    pub created_at: u64,
+    /// Ledger timestamp (seconds) when the review status last changed.
+    pub updated_at: u64,
+}
+
+// ============================================================================
+// Task Metadata
+// ============================================================================
+
+/// Mutable descriptive metadata for a bounty task (scheduled notification).
+///
+/// Stored separately from [`ScheduledNotification`] so metadata corrections
+/// never touch immutable task properties such as its identifier, creator,
+/// priority, deadlines, or delivery/revocation state.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TaskMetadata {
+    /// Task (scheduled notification) identifier this metadata belongs to.
+    pub task_id: BytesN<32>,
+    /// Corrected task description.
+    pub description: String,
+    /// Optional supporting key-value metadata (validated before storage).
+    pub custom_fields: Map<String, String>,
+    /// Ledger timestamp of the last metadata update (`0` when never set).
+    pub updated_at: u64,
+}
+
 /// Read-only grouped view of related contract configuration and state (issue #1201).
 ///
 /// All fields are returned by `get_state_snapshot` in a single call so off-chain
