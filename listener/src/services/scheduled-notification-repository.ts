@@ -8,6 +8,7 @@ import {
   NotificationStatus,
   NotificationExecutionLog,
   DeadLetterQueueEntry,
+  DeadLetterRetryHistoryEntry,
   ScheduleRecoveryPolicy,
   RecurrenceRule,
 } from '../types/scheduled-notification';
@@ -822,6 +823,45 @@ export class ScheduledNotificationRepository {
       retry_count: number;
     }>(sql);
 
+    if (rows.length === 0) {
+      return [];
+    }
+
+    const notificationIds = rows.map((row) => row.scheduled_notification_id);
+    const placeholders = notificationIds.map(() => '?').join(', ');
+    const historyRows = await this.db.all<{
+      scheduled_notification_id: number;
+      execution_attempt: number;
+      execution_time: string;
+      status: 'SUCCESS' | 'FAILED' | 'RETRY' | 'DEAD_LETTERED';
+      error_message: string | null;
+      response_data: string | null;
+      duration_ms: number | null;
+    }>(
+      `
+        SELECT scheduled_notification_id, execution_attempt, execution_time, status,
+          error_message, response_data, duration_ms
+        FROM notification_execution_log
+        WHERE scheduled_notification_id IN (${placeholders})
+        ORDER BY scheduled_notification_id, execution_attempt, execution_time
+      `,
+      notificationIds,
+    );
+
+    const historyByNotification = new Map<number, DeadLetterRetryHistoryEntry[]>();
+    for (const row of historyRows) {
+      const history = historyByNotification.get(row.scheduled_notification_id) ?? [];
+      history.push({
+        executionAttempt: row.execution_attempt,
+        executionTime: new Date(row.execution_time),
+        status: row.status,
+        errorMessage: row.error_message,
+        responseData: row.response_data,
+        durationMs: row.duration_ms,
+      });
+      historyByNotification.set(row.scheduled_notification_id, history);
+    }
+
     return rows.map((row) => ({
       id: row.id,
       originalNotificationId: row.scheduled_notification_id,
@@ -833,6 +873,7 @@ export class ScheduledNotificationRepository {
       createdAt: new Date(row.created_at),
       lastRetriedAt: row.last_retried_at ? new Date(row.last_retried_at) : null,
       retryCount: row.retry_count,
+      retryHistory: historyByNotification.get(row.scheduled_notification_id) ?? [],
     }));
   }
 

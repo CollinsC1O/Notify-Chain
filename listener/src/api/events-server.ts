@@ -2149,6 +2149,63 @@ export function createEventsServer(options: EventsServerOptions): http.Server {
       return;
     }
 
+    // GET /api/notifications/dead-letter — list permanently failed notifications.
+    if (req.method === 'GET' && url.pathname === '/api/notifications/dead-letter') {
+      if (!requireApiKey()) return;
+      if (!options.notificationAPI) {
+        sendErr(res, 503, 'Scheduler not enabled', ErrorCode.SERVICE_UNAVAILABLE);
+        return;
+      }
+
+      options.notificationAPI
+        .getDeadLetterQueue()
+        .then((entries) => {
+          sendOk(res, 200, { entries, total: entries.length });
+        })
+        .catch((error) => {
+          logger.error('Failed to get dead-letter queue', {
+            error,
+            requestId,
+            correlationId,
+          });
+          handleOperationalError(res, error, { requestId, correlationId });
+        });
+      return;
+    }
+
+    // POST /api/notifications/dead-letter/:id/retry — manually reprocess one entry.
+    const deadLetterRetryMatch = url.pathname.match(
+      /^\/api\/notifications\/dead-letter\/(\d+)\/retry$/,
+    );
+    if (req.method === 'POST' && deadLetterRetryMatch) {
+      if (!requireApiKey()) return;
+      if (!options.notificationAPI) {
+        sendErr(res, 503, 'Scheduler not enabled', ErrorCode.SERVICE_UNAVAILABLE);
+        return;
+      }
+
+      const id = parseInt(deadLetterRetryMatch[1], 10);
+      options.notificationAPI
+        .retryDeadLetterNotification(id, requestId)
+        .then((requeued) => {
+          if (!requeued) {
+            sendErr(res, 404, 'Dead-letter entry not found', ErrorCode.NOT_FOUND);
+            return;
+          }
+          sendOk(res, 200, { id, requeued: true });
+        })
+        .catch((error) => {
+          logger.error('Failed to reprocess dead-letter entry', {
+            error,
+            requestId,
+            correlationId,
+            id,
+          });
+          handleOperationalError(res, error, { requestId, correlationId });
+        });
+      return;
+    }
+
     // GET /api/schedule/:id/audit — audit trail for a scheduled notification.
     const scheduleAuditMatch = url.pathname.match(/^\/api\/schedule\/(\d+)\/audit$/);
     if (req.method === 'GET' && scheduleAuditMatch) {
