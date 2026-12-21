@@ -25,6 +25,8 @@ import {
 } from '../utils/timezone';
 import logger from '../utils/logger';
 import { generateRequestId, resolveCorrelationId } from '../utils/request-id';
+import { getCorrelationId } from '../utils/correlation-context';
+import { runWithRequestCorrelation } from '../middleware/correlation';
 import { TemplateService } from '../services/template-service';
 import { handleTemplateRoutes } from './template-routes';
 import { sendOk, sendErr, sendJson, ErrorCode } from '../utils/response';
@@ -552,15 +554,17 @@ export function createEventsServer(options: EventsServerOptions): http.Server {
       ? options.responseTimeMiddleware
       : new ResponseTimeMiddleware({ slowRequestThresholdMs: options.slowRequestThresholdMs });
 
-  const server = http.createServer(async (req, res) => {
+  const server = http.createServer((req, res) => {
+    // Request-ID + correlation context (#686, #1305). This assigns (or
+    // validates+reuses) requestId and correlationId, echoes both response
+    // headers, and runs the entire request inside AsyncLocalStorage so every
+    // downstream log, error envelope, and background job shares the context.
+    void runWithRequestCorrelation(req, res, async (context) => {
+    const { requestId, correlationId } = context;
     addSecurityHeaders(res, {
       isProduction: options.isProduction ?? process.env.NODE_ENV === 'production',
     });
 
-    // Request-ID middleware (#686): assigns (or validates+reuses) a requestId
-    // and resolves a correlationId for every request, stamping both onto the
-    // response headers. See listener/src/middleware/request-id.ts.
-    const { requestId, correlationId } = applyRequestIdMiddleware(req, res);
     const startTime = Date.now();
 
     // Start response-time tracking for this request (#491)
@@ -2941,6 +2945,18 @@ export function createEventsServer(options: EventsServerOptions): http.Server {
     });
     sendErr(res, 404, 'Not found', ErrorCode.NOT_FOUND);
     responseTime.finish(req, res, requestId, 404);
+    }).catch((error) => {
+      const correlationId = getCorrelationId();
+      logger.error('Unhandled error in events server request', {
+        error: error instanceof Error ? error.message : String(error),
+        correlationId,
+      });
+      if (!res.headersSent) {
+        handleApiError(res, error, undefined, correlationId);
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+    });
   });
 
   if (rateLimiter) {
