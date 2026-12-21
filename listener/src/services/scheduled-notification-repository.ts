@@ -21,6 +21,7 @@ import {
 } from './notification-stats-cache';
 import { calculateNextRun } from './recurrence';
 import { ScheduleAuditTrail } from './schedule-audit-trail';
+import { DestinationThroughputConfig } from '../types/destination';
 
 /**
  * Repository for scheduled notifications database operations
@@ -601,6 +602,88 @@ export class ScheduledNotificationRepository {
     }
 
     return deferred;
+  }
+
+  /**
+   * Read the optional destination-specific outbound throughput configuration.
+   */
+  async getDestinationThroughputConfig(
+    scheduledNotificationId: number,
+  ): Promise<DestinationThroughputConfig | null> {
+    const row = await this.db.get<{
+      destination_id: string;
+      settings_json: string;
+    }>(
+      `SELECT d.id AS destination_id, d.settings_json
+       FROM scheduled_notification_destinations snd
+       JOIN destinations d ON d.id = snd.destination_id
+       WHERE snd.scheduled_notification_id = ?`,
+      [scheduledNotificationId],
+    );
+    if (!row) return null;
+
+    const settings = JSON.parse(row.settings_json || '{}') as Record<string, unknown>;
+    const deliveryLimit = Number(settings.deliveryLimit);
+    const deliveryIntervalMs = Number(settings.deliveryIntervalMs);
+    if (!settings.deliveryLimit && !settings.deliveryIntervalMs) return null;
+    if (
+      !Number.isInteger(deliveryLimit) ||
+      deliveryLimit < 1 ||
+      !Number.isInteger(deliveryIntervalMs) ||
+      deliveryIntervalMs < 1
+    ) {
+      throw new Error(`Invalid throughput configuration for destination '${row.destination_id}'`);
+    }
+
+    return {
+      destinationId: row.destination_id,
+      deliveryLimit,
+      deliveryIntervalMs,
+    };
+  }
+
+  /**
+   * Park a claimed notification for throughput throttling without consuming a retry.
+   */
+  async deferForThroughput(
+    id: number,
+    resumeAt: Date,
+    reason: string,
+    requestId?: string,
+  ): Promise<boolean> {
+    const now = new Date().toISOString();
+    const details = JSON.stringify({
+      code: 'DEFERRED_DESTINATION_THROUGHPUT',
+      reason,
+      deferredAt: now,
+      resumeAt: resumeAt.toISOString(),
+    });
+    const result = await this.db.run(
+      `UPDATE scheduled_notifications
+       SET status = ?, next_retry_at = ?, error_details = ?, updated_at = ?,
+           processor_id = NULL, lock_expires_at = NULL
+       WHERE id = ? AND status = ?`,
+      [
+        NotificationStatus.PENDING,
+        resumeAt.toISOString(),
+        details,
+        now,
+        id,
+        NotificationStatus.PROCESSING,
+      ],
+    );
+
+    if (result.changes > 0) {
+      this.statsCache.invalidate();
+      logger.info('Notification deferred by destination throughput limit', {
+        requestId,
+        id,
+        resumeAt: resumeAt.toISOString(),
+        reason,
+      });
+      return true;
+    }
+    return false;
   }
 
   /**
