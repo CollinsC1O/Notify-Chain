@@ -108,6 +108,19 @@ pub fn approve_submission(env: &Env, task_id: u64, submission_id: u64, poster: A
         panic_with_error!(env, Error::InvalidSubmissionStatus);
     }
 
+    // Tasks with a reviewer set pay out only through review_submission (#1233).
+    if crate::review::has_reviewers(env, task_id) {
+        panic_with_error!(env, Error::ReviewRequired);
+    }
+
+    release_reward(env, &mut task, &mut submission);
+}
+
+/// Marks the submission approved, completes the task and pays the reward.
+/// Callers have already validated task, submission and authorization.
+pub(crate) fn release_reward(env: &Env, task: &mut crate::types::Task, submission: &mut Submission) {
+    let task_id = task.id;
+    let submission_id = submission.id;
     // Update statuses
     submission.status = SubmissionStatus::Approved;
     task.status = TaskStatus::Completed;
