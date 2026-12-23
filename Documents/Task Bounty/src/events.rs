@@ -56,6 +56,15 @@ pub fn emit_submission_rejected(
     );
 }
 
+/// Emit ReviewPeriodSet event: the task creator configured how long they
+/// have to review each submission.
+pub fn emit_review_period_set(env: &Env, task_id: u64, poster: &Address, period: u64) {
+    env.events().publish(
+        (symbol_short!("review"), symbol_short!("period")),
+        (task_id, poster.clone(), period),
+    );
+}
+
 /// Emit TaskCancelled event
 pub fn emit_task_cancelled(env: &Env, task_id: u64, poster: &Address) {
     env.events().publish(
