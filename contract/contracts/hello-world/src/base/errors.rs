@@ -119,6 +119,11 @@ pub enum Error {
     NotInitialized = 46,
     /// Triggered when `initialize_admin` is called more than once.
     AlreadyInitialized = 47,
+    /// Triggered when pausing an already-paused subscription, or consuming
+    /// usage from a paused one.
+    SubscriptionPaused = 49,
+    /// Triggered when resuming a subscription that is not paused.
+    SubscriptionNotPaused = 50,
 }
 
 /// Stable numeric code transmitted to off-chain callers on failure.

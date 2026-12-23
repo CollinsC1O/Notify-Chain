@@ -356,6 +356,33 @@ impl AutoShareContract {
         autoshare_logic::cancel_subscription(env, id, subscriber).unwrap();
     }
 
+    /// Temporarily pauses a group's subscription without cancelling it.
+    ///
+    /// The `subscriber` must be the group's creator or a current member.
+    /// Remaining prepaid usages are kept but cannot be consumed while paused,
+    /// and `is_subscribed` reports `false`. Emits `SubscriptionPaused`.
+    pub fn pause_subscription(
+        env: Env,
+        id: BytesN<32>,
+        subscriber: Address,
+    ) -> Result<(), base::errors::Error> {
+        autoshare_logic::pause_subscription(env, id, subscriber)
+    }
+
+    /// Resumes a paused subscription. Emits `SubscriptionResumed`.
+    pub fn resume_subscription(
+        env: Env,
+        id: BytesN<32>,
+        subscriber: Address,
+    ) -> Result<(), base::errors::Error> {
+        autoshare_logic::resume_subscription(env, id, subscriber)
+    }
+
+    /// Returns whether the group's subscription is currently paused.
+    pub fn is_subscription_paused(env: Env, id: BytesN<32>) -> bool {
+        autoshare_logic::is_subscription_paused(env, id)
+    }
+
     // ============================================================================
     // Payment History
     // ============================================================================
@@ -1334,6 +1361,7 @@ mod tests {
     mod storage_lifecycle_test;
     mod structured_error_codes_test;
     mod subscription_cancellation_test;
+    mod subscription_pause_test;
     mod enumeration_limit_test;
     mod network_config_test;
     mod template_registry_test;

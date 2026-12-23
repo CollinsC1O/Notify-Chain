@@ -418,6 +418,37 @@ pub struct SubscriptionCancelled {
     pub cancelled_at: u64,
 }
 
+/// Emitted when a subscriber temporarily pauses a subscription. Remaining
+/// prepaid usages are kept and cannot be consumed until it is resumed.
+#[contractevent(data_format = "single-value")]
+#[derive(Clone)]
+pub struct SubscriptionPaused {
+    #[topic]
+    pub group_id: BytesN<32>,
+    #[topic]
+    pub subscriber: Address,
+    #[topic]
+    pub category: NotificationCategory,
+    #[topic]
+    pub priority: NotificationPriority,
+    pub paused_at: u64,
+}
+
+/// Emitted when a paused subscription is resumed.
+#[contractevent(data_format = "single-value")]
+#[derive(Clone)]
+pub struct SubscriptionResumed {
+    #[topic]
+    pub group_id: BytesN<32>,
+    #[topic]
+    pub subscriber: Address,
+    #[topic]
+    pub category: NotificationCategory,
+    #[topic]
+    pub priority: NotificationPriority,
+    pub resumed_at: u64,
+}
+
 // ============================================================================
 // Batch events
 // ============================================================================

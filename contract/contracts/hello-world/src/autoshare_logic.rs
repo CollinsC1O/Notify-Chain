@@ -18,6 +18,8 @@ RecordsCleanedUp,
 ScheduledNotificationCancelled,
 SchemaVersionSet,
 SubscriptionCancelled,
+SubscriptionPaused,
+SubscriptionResumed,
 TaskDeadlineExtended,
 Withdrawal,
 publish_operation_correlation,
@@ -88,6 +90,10 @@ pub enum DataKey {
     /// Network identifier stored at initialization to prevent cross-network
     /// configuration mistakes (Issue #1196).
     NetworkId,
+    /// Ledger timestamp at which a group's subscription was paused. Present
+    /// only while paused; kept outside `AutoShareDetails` so pausing never
+    /// rewrites the group record or its history.
+    SubscriptionPausedAt(BytesN<32>),
 }
 
 // ============================================================================
@@ -306,6 +312,11 @@ pub fn is_subscribed(env: Env, id: BytesN<32>, wallet: Address) -> Result<bool, 
     let details = get_autoshare(env, id)?;
 
     if !details.is_active {
+        return Ok(false);
+    }
+
+    // A paused subscription is still a membership, but not an active one.
+    if is_subscription_paused(env.clone(), id.clone()) {
         return Ok(false);
     }
 
@@ -1279,6 +1290,10 @@ pub fn cancel_subscription(env: Env, id: BytesN<32>, subscriber: Address) -> Res
     details.is_active = false;
     details.usage_count = 0;
     env.storage().persistent().set(&key, &details);
+    // A cancelled subscription is no longer paused.
+    env.storage()
+        .persistent()
+        .remove(&DataKey::SubscriptionPausedAt(id.clone()));
 
     let cancelled_at = current_time(&env);
 
@@ -1290,6 +1305,111 @@ pub fn cancel_subscription(env: Env, id: BytesN<32>, subscriber: Address) -> Res
         cancelled_at,
     }
     .publish(&env);
+
+    Ok(())
+}
+
+/// Temporarily pauses a group's subscription without cancelling it.
+///
+/// Billing while paused: the remaining prepaid usage count is kept as-is
+/// (unlike [`cancel_subscription`], which zeroes it), and no usage can be
+/// consumed until the subscription is resumed. Group details, members and
+/// payment history are left untouched.
+///
+/// # Errors
+/// - [`Error::ContractPaused`]     – the contract is currently paused.
+/// - [`Error::NotFound`]           – `id` does not correspond to a known group.
+/// - [`Error::Unauthorized`]       – `subscriber` is neither creator nor member.
+/// - [`Error::GroupInactive`]      – the subscription was cancelled or the group
+///                                   deactivated.
+/// - [`Error::SubscriptionPaused`] – the subscription is already paused.
+pub fn pause_subscription(env: Env, id: BytesN<32>, subscriber: Address) -> Result<(), Error> {
+    require_subscription_holder(&env, &id, &subscriber, "pause_subscription")?;
+
+    let pause_key = DataKey::SubscriptionPausedAt(id.clone());
+    if env.storage().persistent().has(&pause_key) {
+        return Err(Error::SubscriptionPaused);
+    }
+
+    let paused_at = current_time(&env);
+    env.storage().persistent().set(&pause_key, &paused_at);
+
+    SubscriptionPaused {
+        group_id: id,
+        subscriber,
+        category: NotificationCategory::Group,
+        priority: NotificationPriority::Medium,
+        paused_at,
+    }
+    .publish(&env);
+
+    Ok(())
+}
+
+/// Resumes a paused subscription. Usages kept during the pause become
+/// consumable again.
+///
+/// # Errors
+/// Same as [`pause_subscription`], except that
+/// [`Error::SubscriptionNotPaused`] is returned when it is not paused.
+pub fn resume_subscription(env: Env, id: BytesN<32>, subscriber: Address) -> Result<(), Error> {
+    require_subscription_holder(&env, &id, &subscriber, "resume_subscription")?;
+
+    let pause_key = DataKey::SubscriptionPausedAt(id.clone());
+    if !env.storage().persistent().has(&pause_key) {
+        return Err(Error::SubscriptionNotPaused);
+    }
+    env.storage().persistent().remove(&pause_key);
+
+    SubscriptionResumed {
+        group_id: id,
+        subscriber,
+        category: NotificationCategory::Group,
+        priority: NotificationPriority::Medium,
+        resumed_at: current_time(&env),
+    }
+    .publish(&env);
+
+    Ok(())
+}
+
+/// Returns whether the group's subscription is currently paused.
+pub fn is_subscription_paused(env: Env, id: BytesN<32>) -> bool {
+    env.storage()
+        .persistent()
+        .has(&DataKey::SubscriptionPausedAt(id))
+}
+
+/// Shared checks for pause/resume: auth, contract not paused, group exists and
+/// is active, and the caller is its creator or a member.
+fn require_subscription_holder(
+    env: &Env,
+    id: &BytesN<32>,
+    subscriber: &Address,
+    operation: &str,
+) -> Result<(), Error> {
+    subscriber.require_auth();
+
+    if get_paused_status(env) {
+        return Err(Error::ContractPaused);
+    }
+
+    let details: AutoShareDetails = env
+        .storage()
+        .persistent()
+        .get(&DataKey::AutoShare(id.clone()))
+        .ok_or(Error::NotFound)?;
+
+    let is_creator = details.creator == *subscriber;
+    let is_member = details.members.iter().any(|m| m.address == *subscriber);
+    if !is_creator && !is_member {
+        publish_authorization_failure(env, subscriber, operation);
+        return Err(Error::Unauthorized);
+    }
+
+    if !details.is_active {
+        return Err(Error::GroupInactive);
+    }
 
     Ok(())
 }
@@ -1383,7 +1503,7 @@ pub fn get_total_usages_paid(env: Env, id: BytesN<32>) -> Result<u32, Error> {
 pub fn reduce_usage(env: Env, id: BytesN<32>, caller: Address) -> Result<(), Error> {
     caller.require_auth();
 
-    let key = DataKey::AutoShare(id);
+    let key = DataKey::AutoShare(id.clone());
     let details: AutoShareDetails = env
         .storage()
         .persistent()
@@ -1400,6 +1520,11 @@ pub fn reduce_usage(env: Env, id: BytesN<32>, caller: Address) -> Result<(), Err
 
     if details.usage_count == 0 {
         return Err(Error::NoUsagesRemaining);
+    }
+
+    // Billing during a pause: kept usages cannot be consumed until resumed.
+    if is_subscription_paused(env.clone(), id.clone()) {
+        return Err(Error::SubscriptionPaused);
     }
 
     let mut updated = details;
