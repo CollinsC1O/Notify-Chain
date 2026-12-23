@@ -55,6 +55,7 @@ export class NotificationScheduler {
     this.processorId = config.processorId || uuidv4();
     this.batchValidator = batchValidator ?? new BatchValidationService();
     this.providerRegistry = providerRegistry ?? getProviderRegistry();
+    this.deliveryReceiptRepository = deliveryReceiptRepository;
     this.analytics = getNotificationAnalyticsAggregator();
   }
 
