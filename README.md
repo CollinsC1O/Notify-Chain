@@ -695,6 +695,7 @@ Contributions are welcome! Please follow these steps (or start with the canonica
 - [`docs/GIT_WORKFLOW.md`](docs/GIT_WORKFLOW.md) — branching strategy, commit conventions, and the PR process
 - [`docs/CONTRIBUTOR_TROUBLESHOOTING.md`](docs/CONTRIBUTOR_TROUBLESHOOTING.md) — fixes for common build, test, and workflow problems
 - [`docs/STELLAR_RPC_PROVIDER_GUIDE.md`](docs/STELLAR_RPC_PROVIDER_GUIDE.md) — configuring Stellar RPC providers, failover and rate limits
+- [`docs/SOROBAN_INTEGRATION_TUTORIAL.md`](docs/SOROBAN_INTEGRATION_TUTORIAL.md) — step-by-step tutorial for connecting your Soroban contract to NotifyChain (starts with contract registration)
 - [`docs/EVENT_PROCESSING_TROUBLESHOOTING.md`](docs/EVENT_PROCESSING_TROUBLESHOOTING.md) — missing/delayed events, ledger cursors, RPC and database recovery
 - [`docs/CONTRACT_ERROR_TABLE.md`](docs/CONTRACT_ERROR_TABLE.md) — contract error codes and recovery (checked by `npm run check:contract-errors`)
 - [`Documents/Task Bounty/EXPIRY_AND_REFUND.md`](Documents/Task%20Bounty/EXPIRY_AND_REFUND.md) — TaskBounty deadlines, expiry and refunds
