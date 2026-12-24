@@ -16,7 +16,7 @@ mod types;
 mod test;
 
 use soroban_sdk::{contract, contractimpl, panic_with_error, Address, BytesN, Env, String, Vec};
-use types::{Dispute, Submission, Task};
+use types::{Dispute, RewardAllocation, Submission, Task};
 
 #[contract]
 pub struct TaskBountyContract;
@@ -162,6 +162,30 @@ impl TaskBountyContract {
         }
 
         submission::approve_submission(&env, task_id, submission_id, poster)
+    }
+
+    /// Approve a submission and divide its escrowed reward among recipients.
+    ///
+    /// `percentage_bps` values must be positive and sum to 10,000 (100%).
+    pub fn approve_submission_with_distribution(
+        env: Env,
+        task_id: u64,
+        submission_id: u64,
+        poster: Address,
+        allocations: Vec<RewardAllocation>,
+    ) {
+        poster.require_auth();
+        if storage::is_paused(&env) {
+            panic_with_error!(env, types::Error::ContractPaused);
+        }
+
+        submission::approve_submission_with_distribution(
+            &env,
+            task_id,
+            submission_id,
+            poster,
+            allocations,
+        )
     }
 
     pub fn reject_submission(
