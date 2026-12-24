@@ -88,6 +88,16 @@ pub struct Submission {
     pub status: SubmissionStatus,
 }
 
+/// Reward share for one recipient when approving a submission.
+///
+/// `percentage_bps` uses basis points: 10_000 represents 100%.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RewardAllocation {
+    pub recipient: Address,
+    pub percentage_bps: u32,
+}
+
 /// Dispute structure
 ///
 /// # Field ordering
@@ -200,5 +210,7 @@ pub enum Error {
     AlreadyReviewed = 29,
     /// The task requires reviewer approval; the poster cannot approve alone (#1233).
     ReviewRequired = 30,
+    /// Review period outside [MIN_REVIEW_PERIOD, MAX_REVIEW_PERIOD].
+    InvalidReviewPeriod = 27,
 
 }

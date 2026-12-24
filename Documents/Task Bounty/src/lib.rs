@@ -19,7 +19,7 @@ mod test;
 mod review_test;
 
 use soroban_sdk::{contract, contractimpl, panic_with_error, Address, BytesN, Env, String, Vec};
-use types::{Dispute, Submission, Task};
+use types::{Dispute, RewardAllocation, Submission, Task};
 
 #[contract]
 pub struct TaskBountyContract;
@@ -131,6 +131,18 @@ impl TaskBountyContract {
         task::cancel_task(&env, task_id, poster)
     }
 
+    /// Configure how long the poster has to review each submission on this
+    /// task. Poster only; allowed while the task is open with no submissions.
+    pub fn set_review_period(env: Env, task_id: u64, poster: Address, period: u64) {
+        poster.require_auth();
+        task::set_review_period(&env, task_id, poster, period)
+    }
+
+    /// Review period (seconds) for a task; the default when not configured.
+    pub fn get_review_period(env: Env, task_id: u64) -> u64 {
+        task::get_review_period(&env, task_id)
+    }
+
     pub fn get_task(env: Env, task_id: u64) -> Task {
         storage::get_task(&env, task_id)
     }
@@ -175,6 +187,15 @@ impl TaskBountyContract {
         poster: Address,
         reviewers: Vec<Address>,
         threshold: u32,
+    /// Approve a submission and divide its escrowed reward among recipients.
+    ///
+    /// `percentage_bps` values must be positive and sum to 10,000 (100%).
+    pub fn approve_submission_with_distribution(
+        env: Env,
+        task_id: u64,
+        submission_id: u64,
+        poster: Address,
+        allocations: Vec<RewardAllocation>,
     ) {
         poster.require_auth();
         if storage::is_paused(&env) {
@@ -200,6 +221,14 @@ impl TaskBountyContract {
 
     pub fn get_reviewer_config(env: Env, task_id: u64) -> Option<review::ReviewerConfig> {
         review::get_config(&env, task_id)
+
+        submission::approve_submission_with_distribution(
+            &env,
+            task_id,
+            submission_id,
+            poster,
+            allocations,
+        )
     }
 
     pub fn reject_submission(

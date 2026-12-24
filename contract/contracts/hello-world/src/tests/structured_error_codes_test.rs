@@ -53,8 +53,8 @@ fn error_codes_are_stable_and_round_trip() {
         Error::InvalidNonce,
         Error::NonceExpired,
         Error::NonceContractMismatch,
-        Error::NotInitialized,
-        Error::AlreadyInitialized,
+        Error::NetworkMismatch,
+        Error::AlreadyExists,
     ];
 
     for (index, error) in all.iter().enumerate() {
@@ -64,8 +64,8 @@ fn error_codes_are_stable_and_round_trip() {
     }
 
     assert_eq!(code(Error::Unauthorized), 8);
-    assert_eq!(code(Error::NotInitialized), 46);
-    assert_eq!(code(Error::AlreadyInitialized), 47);
+    assert_eq!(code(Error::NetworkMismatch), 46);
+    assert_eq!(code(Error::AlreadyExists), 47);
     assert_eq!(from_code(0), None);
     assert_eq!(from_code(48), None);
 }

@@ -4378,6 +4378,10 @@ body.event-explorer--resizing {
   background: #f9ab00;
   border-color: #fdd663;
 }
+.timeline__dot--created {
+  background: #1a73e8;
+  border-color: #4a90e2;
+}
 .timeline__dot--skeleton {
   background: rgba(255, 255, 255, 0.12);
 }
@@ -4396,6 +4400,17 @@ body.event-explorer--resizing {
   flex-wrap: wrap;
 }
 
+.timeline__entry-details > summary {
+  cursor: pointer;
+}
+
+.timeline__entry--failed .timeline__entry-details-body {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(234, 67, 53, 0.08);
+  box-shadow: inset 3px 0 #ea4335;
+}
+
 .timeline__entry-label {
   font-weight: 600;
   font-size: 0.95rem;
@@ -4409,10 +4424,24 @@ body.event-explorer--resizing {
   border-radius: 4px;
 }
 
+.timeline__failure-label {
+  color: var(--text-danger);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
 .timeline__entry-time {
   margin-left: auto;
   font-size: 0.8rem;
   color: var(--text-muted);
+}
+
+.timeline__entry-details-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 6px;
 }
 
 .timeline__entry-error {
@@ -4424,6 +4453,12 @@ body.event-explorer--resizing {
 .timeline__entry-duration {
   font-size: 0.8rem;
   color: #9aa0a6;
+}
+
+.timeline__no-attempts {
+  margin: 12px 0 0 36px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
 }
 
 /* Skeleton animation */
