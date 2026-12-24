@@ -7,6 +7,7 @@
 mod api_keys;
 mod dispute;
 mod events;
+mod review;
 mod storage;
 mod submission;
 mod task;
@@ -14,6 +15,8 @@ mod types;
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod review_test;
 
 use soroban_sdk::{contract, contractimpl, panic_with_error, Address, BytesN, Env, String, Vec};
 use types::{Dispute, RewardAllocation, Submission, Task};
@@ -176,6 +179,14 @@ impl TaskBountyContract {
         submission::approve_submission(&env, task_id, submission_id, poster)
     }
 
+    /// Requires `threshold` of `reviewers` to approve a submission before the
+    /// reward is released (#1233). Poster only, before completion.
+    pub fn configure_reviewers(
+        env: Env,
+        task_id: u64,
+        poster: Address,
+        reviewers: Vec<Address>,
+        threshold: u32,
     /// Approve a submission and divide its escrowed reward among recipients.
     ///
     /// `percentage_bps` values must be positive and sum to 10,000 (100%).
@@ -190,6 +201,26 @@ impl TaskBountyContract {
         if storage::is_paused(&env) {
             panic_with_error!(env, types::Error::ContractPaused);
         }
+        review::configure_reviewers(&env, task_id, &poster, reviewers, threshold)
+    }
+
+    /// Records one reviewer's decision; releases the reward at the threshold.
+    pub fn review_submission(
+        env: Env,
+        task_id: u64,
+        submission_id: u64,
+        reviewer: Address,
+        approve: bool,
+    ) -> review::ReviewOutcome {
+        reviewer.require_auth();
+        if storage::is_paused(&env) {
+            panic_with_error!(env, types::Error::ContractPaused);
+        }
+        review::review_submission(&env, task_id, submission_id, &reviewer, approve)
+    }
+
+    pub fn get_reviewer_config(env: Env, task_id: u64) -> Option<review::ReviewerConfig> {
+        review::get_config(&env, task_id)
 
         submission::approve_submission_with_distribution(
             &env,
