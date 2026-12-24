@@ -3,6 +3,7 @@
 //! Acceptance criteria verified here:
 //! - Enumeration operations have documented limits (`MAX_ENUMERATION_PAGE_SIZE = 100`).
 //! - Oversized requests are rejected with `Error::PayloadExceedsMaxLength`.
+//! - Oversized requests are rejected with `Error::InputTooLarge`.
 //! - Valid page requests return deterministic, correctly bounded slices.
 //! - Offset beyond the collection size returns an empty Vec (not an error).
 //! - `get_max_enumeration_page_size` returns the documented constant.
@@ -54,6 +55,7 @@ fn test_get_all_groups_paged_oversized_request_rejected() {
 
     let result = client.try_get_all_groups_paged(&0, &101);
     assert_eq!(result, Err(Ok(Error::PayloadExceedsMaxLength)));
+    assert_eq!(result, Err(Ok(Error::InputTooLarge)));
 }
 
 #[test]
@@ -164,6 +166,7 @@ fn test_get_audit_log_paged_oversized_request_rejected() {
 
     let result = client.try_get_audit_log_paged(&0, &101);
     assert_eq!(result, Err(Ok(Error::PayloadExceedsMaxLength)));
+    assert_eq!(result, Err(Ok(Error::InputTooLarge)));
 }
 
 #[test]
@@ -238,6 +241,7 @@ fn test_get_notification_audit_paged_oversized_request_rejected() {
     let nid = make_notification_id(&test_env.env, 1);
     let result = client.try_get_notification_audit_paged(&nid, &0, &101);
     assert_eq!(result, Err(Ok(Error::PayloadExceedsMaxLength)));
+    assert_eq!(result, Err(Ok(Error::InputTooLarge)));
 }
 
 #[test]
@@ -317,6 +321,7 @@ fn test_get_user_payment_history_paged_oversized_request_rejected() {
     let user = test_env.users.get(0).unwrap();
     let result = client.try_get_user_payment_history_paged(&user, &0, &101);
     assert_eq!(result, Err(Ok(Error::PayloadExceedsMaxLength)));
+    assert_eq!(result, Err(Ok(Error::InputTooLarge)));
 }
 
 #[test]
@@ -357,6 +362,7 @@ fn test_get_group_payment_history_paged_oversized_request_rejected() {
     let id = make_group_id(&test_env.env, 1);
     let result = client.try_get_group_payment_history_paged(&id, &0, &101);
     assert_eq!(result, Err(Ok(Error::PayloadExceedsMaxLength)));
+    assert_eq!(result, Err(Ok(Error::InputTooLarge)));
 }
 
 #[test]

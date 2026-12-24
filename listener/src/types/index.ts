@@ -175,6 +175,8 @@ export interface SchedulerConfig {
   concurrency: number;
   timingBufferMs: number;
   recoveryPolicy: 'EXECUTE' | 'EXPIRE' | 'REQUIRE_INTERVENTION';
+  missedSchedulePolicy?: 'execute' | 'expire' | 'intervene';
+  maxSchedulingHorizonMs?: number | null;
 }
 
 export interface EventQueueConfig {

@@ -61,12 +61,9 @@ pub enum Error {
     TooManyMembers = 22,
     /// Triggered when interacting with a notification that has already expired.
     NotificationExpired = 23,
-    /// Triggered when an invalid expiration duration is provided (e.g., zero,
-    /// one that overflows the ledger clock, or one that exceeds the maximum
-    /// allowed notification lifetime).
+    /// Triggered when an invalid expiration duration is provided.
     InvalidExpirationDuration = 24,
-    /// Triggered when attempting to expire a notification whose lifetime has not
-    /// yet elapsed.
+    /// Triggered when attempting to expire a notification whose lifetime has not elapsed.
     NotificationNotExpired = 25,
     /// Triggered when a batch operation exceeds the maximum allowed size.
     BatchTooLarge = 26,
@@ -91,7 +88,6 @@ pub enum Error {
     /// Triggered when a notification category is not registered.
     CategoryNotRegistered = 36,
     /// Triggered when a notification lifetime exceeds the protocol maximum.
-    /// See `MAX_NOTIFICATION_LIFETIME_SECONDS` in autoshare_logic.
     NotificationLifetimeTooLong = 37,
     /// Triggered when referencing a template ID that does not exist in the registry.
     TemplateNotFound = 38,
@@ -101,16 +97,33 @@ pub enum Error {
     TemplateContentEmpty = 40,
     /// Triggered when a duplicate notification delivery request is detected.
     DuplicateDelivery = 41,
-    /// Triggered when a nonce has already been consumed (replay attempt) or is
-    /// lower than the signer's next expected nonce (stale).
+    /// Triggered when a nonce has already been consumed (replay attempt).
     NonceAlreadyUsed = 42,
-    /// Triggered when a nonce is ahead of the expected sequence, or its
-    /// freshness window is out of bounds.
+    /// Triggered when a nonce is ahead of the expected sequence or out of bounds.
     InvalidNonce = 43,
     /// Triggered when a nonce's `valid_until` deadline has already passed.
     NonceExpired = 44,
     /// Triggered when a nonce is bound to a different contract address.
     NonceContractMismatch = 45,
+    /// Triggered when a variable-length input exceeds its configured maximum size,
+    /// or when a paginated page size exceeds the maximum. Also covers payload
+    /// length violations.
+    InputTooLarge = 46,
+    /// Triggered when a network identifier mismatch is detected, the identifier
+    /// is empty, or the operation requires initialization that hasn't happened.
+    /// Also covers `NotInitialized` and `AlreadyInitialized` semantics.
+    NetworkMismatch = 47,
+    /// Triggered when a storage migration has already run, is unsupported, or
+    /// the target version is not higher than the current version.
+    MigrationError = 48,
+    /// Triggered when a deadline extension request is not in Pending state,
+    /// or when the request is not found in storage.
+    ExtensionRequestError = 49,
+    /// Triggered when a revision is attempted on a submission that is no longer
+    /// in a revisable state.
+    RevisionNotAllowed = 50,
+    /// Triggered when the network identifier is an empty string.
+    InvalidNetworkId = 48,
     /// Triggered when an operation requires `initialize_admin` to have run first.
     NotInitialized = 46,
     /// Triggered when `initialize_admin` is called more than once.
@@ -125,7 +138,28 @@ pub enum Error {
     /// request) exceeds its documented maximum size. See `base::constants`
     /// and `MAX_ENUMERATION_PAGE_SIZE` in autoshare_logic.
     PayloadExceedsMaxLength = 50,
+    /// Triggered when pausing an already-paused subscription, or consuming
+    /// usage from a paused one.
+    SubscriptionPaused = 49,
+    /// Triggered when resuming a subscription that is not paused.
+    SubscriptionNotPaused = 50,
 }
+
+// Aliases kept for backward source compatibility — callers that already reference
+// the split names continue to compile; they map to the consolidated variants.
+pub use Error::InputTooLarge as PageLimitExceeded;
+pub use Error::InputTooLarge as PayloadExceedsMaxLength;
+pub use Error::NetworkMismatch as InvalidNetworkId;
+pub use Error::NetworkMismatch as NotInitialized;
+pub use Error::NetworkMismatch as AlreadyInitialized;
+pub use Error::MigrationError as MigrationAlreadyExecuted;
+pub use Error::MigrationError as UnsupportedMigration;
+pub use Error::MigrationError as MigrationVersionNotHigher;
+pub use Error::ExtensionRequestError as ExtensionNotPending;
+pub use Error::ExtensionRequestError as ExtensionNotFound;
+pub use Error::InputTooLarge as InvalidTaskCategory;
+pub use Error::Unauthorized as MemberNotFound;
+pub use Error::Unauthorized as LastAdminProtected;
 
 /// Stable numeric code transmitted to off-chain callers on failure.
 pub fn code(error: Error) -> u32 {
@@ -187,6 +221,11 @@ pub fn from_code(code: u32) -> Option<Error> {
         48 => Some(Error::InvitationExpired),
         49 => Some(Error::InvalidReviewTransition),
         50 => Some(Error::PayloadExceedsMaxLength),
+        46 => Some(Error::InputTooLarge),
+        47 => Some(Error::NetworkMismatch),
+        48 => Some(Error::MigrationError),
+        49 => Some(Error::ExtensionRequestError),
+        50 => Some(Error::RevisionNotAllowed),
         _ => None,
     }
 }
