@@ -3,8 +3,8 @@
 //! Before `initialize_admin` runs, protected entry points must fail without
 //! writing storage. A second initialization must be rejected explicitly.
 
-use crate::{AutoShareContract, AutoShareContractClient};
 use crate::base::events::NotificationPriority;
+use crate::{AutoShareContract, AutoShareContractClient};
 use soroban_sdk::{testutils::Address as _, Address, BytesN, Env, String};
 
 fn setup() -> (Env, Address, Address) {

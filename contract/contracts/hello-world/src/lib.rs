@@ -14,11 +14,11 @@ pub mod base {
     pub mod constants;
     pub mod errors;
     pub mod events;
+    pub mod idempotency;
     pub mod metadata_validation;
+    pub mod nonce;
     pub mod preferences;
     pub mod reputation;
-    pub mod idempotency;
-    pub mod nonce;
     pub mod types;
 }
 
@@ -29,11 +29,13 @@ pub mod interfaces {
 // 2. Declare the main logic files where the functions are implemented
 mod autoshare_logic;
 mod channel_logic;
+mod idempotency_logic;
+mod invitation_logic;
+mod nonce_logic;
 mod preferences_logic;
 mod reputation_logic;
+mod submission_logic;
 mod template_registry_logic;
-mod idempotency_logic;
-mod nonce_logic;
 
 #[cfg(test)]
 pub mod mock_token;
@@ -78,7 +80,7 @@ impl AutoShareContract {
     ///
     /// Pass the SHA-256 hash of the network passphrase (the value returned by
     /// `env.ledger().network_id()` on the target network).  Returns
-    /// `NetworkMismatch` if `expected_network_id` does not match the live
+    /// `InvalidInput` if `expected_network_id` does not match the live
     /// ledger value, preventing mis-deployment across networks.
     /// Emits `NetworkConfigInitialized` on success.
     pub fn initialize_with_network(
@@ -205,6 +207,76 @@ impl AutoShareContract {
         percentage: u32,
     ) -> Result<(), base::errors::Error> {
         autoshare_logic::add_group_member(env, id, caller, address, percentage)
+    }
+
+    // ============================================================================
+    // Group Membership Invitations
+    // ============================================================================
+
+    /// Issues a group membership invitation carrying an expiry timestamp.
+    ///
+    /// Only the group creator may invite. `expires_at` is an absolute ledger
+    /// timestamp; acceptance at or after it is rejected with
+    /// `InvitationExpired`. The invitation's `percentage` plus the group's
+    /// current member percentages must sum to 100.
+    /// Emits an `InvitationCreated` event on success.
+    pub fn create_invitation(
+        env: Env,
+        invitation_id: BytesN<32>,
+        group_id: BytesN<32>,
+        caller: Address,
+        invitee: Address,
+        percentage: u32,
+        expires_at: u64,
+    ) -> Result<(), base::errors::Error> {
+        invitation_logic::create_invitation(
+            env,
+            invitation_id,
+            group_id,
+            caller,
+            invitee,
+            percentage,
+            expires_at,
+        )
+    }
+
+    /// Returns the stored invitation for `invitation_id`, or `None`.
+    pub fn get_invitation(env: Env, invitation_id: BytesN<32>) -> Option<base::types::Invitation> {
+        invitation_logic::get_invitation(env, invitation_id)
+    }
+
+    /// Accepts an outstanding group membership invitation.
+    ///
+    /// The invitee must authenticate and accept before the invitation's
+    /// `expires_at` ledger timestamp; expired invitations are rejected with
+    /// `InvitationExpired`. On success the invitee joins the group with the
+    /// invitation's recorded percentage, the invitation is consumed, and an
+    /// `InvitationAccepted` event is emitted.
+    pub fn accept_invitation(
+        env: Env,
+        invitation_id: BytesN<32>,
+        caller: Address,
+    ) -> Result<(), base::errors::Error> {
+        invitation_logic::accept_invitation(env, invitation_id, caller)
+    }
+
+    // ============================================================================
+    // Group Membership Withdrawal
+    // ============================================================================
+
+    /// Lets an eligible group member withdraw their own membership.
+    ///
+    /// The caller must be a current member of the group. Withdrawal is blocked
+    /// while the group still holds unsettled subscription credits
+    /// (`usage_count > 0`); see `withdraw_from_group` for the documented rule.
+    /// The withdrawing member's payout percentage is redistributed across the
+    /// remaining members. Emits a `GroupMemberWithdrawn` event.
+    pub fn withdraw_from_group(
+        env: Env,
+        id: BytesN<32>,
+        member: Address,
+    ) -> Result<(), base::errors::Error> {
+        autoshare_logic::withdraw_from_group(env, id, member)
     }
 
     /// Deactivates a channel (group). Callable by the creator or the contract
@@ -712,7 +784,81 @@ impl AutoShareContract {
         new_deadline: u64,
     ) -> Result<(), base::errors::Error> {
         autoshare_logic::extend_task_deadline(env, notification_id, caller, new_deadline)
-    }    // ============================================================================
+    }
+
+    // ============================================================================
+    // Task Metadata Updates
+    // ============================================================================
+
+    /// Updates a bounty task's mutable descriptive metadata (description and
+    /// supporting custom fields).
+    ///
+    /// Only the task owner may call this. Immutable task properties — id,
+    /// creator, priority, deadlines and lifecycle state — are never altered.
+    /// Emits a `TaskMetadataUpdated` event on success.
+    pub fn update_task_metadata(
+        env: Env,
+        task_id: BytesN<32>,
+        caller: Address,
+        description: String,
+        custom_fields: soroban_sdk::Map<String, String>,
+    ) -> Result<(), base::errors::Error> {
+        autoshare_logic::update_task_metadata(env, task_id, caller, description, custom_fields)
+    }
+
+    /// Returns a bounty task's stored metadata, or a default empty record if
+    /// never updated.
+    pub fn get_task_metadata(
+        env: Env,
+        task_id: BytesN<32>,
+    ) -> Result<base::types::TaskMetadata, base::errors::Error> {
+        autoshare_logic::get_task_metadata(env, task_id)
+    }
+
+    // ============================================================================
+    // Submission Review Tracking
+    // ============================================================================
+
+    /// Creates a contributor submission against an open bounty task.
+    ///
+    /// The submitter must authenticate and the task must still be open. The
+    /// submission starts in `Pending` review status. Emits a
+    /// `SubmissionCreated` event on success.
+    pub fn create_submission(
+        env: Env,
+        submission_id: BytesN<32>,
+        task_id: BytesN<32>,
+        submitter: Address,
+    ) -> Result<(), base::errors::Error> {
+        submission_logic::create_submission(env, submission_id, task_id, submitter)
+    }
+
+    /// Returns the stored submission record for `submission_id`.
+    pub fn get_submission(
+        env: Env,
+        submission_id: BytesN<32>,
+    ) -> Result<base::types::SubmissionRecord, base::errors::Error> {
+        submission_logic::get_submission(env, submission_id)
+    }
+
+    /// Advances a submission's review status.
+    ///
+    /// Only the referenced task's owner may update review status, and only
+    /// permitted transitions are accepted (`Pending → UnderReview`,
+    /// `Pending → Rejected`, `UnderReview → Approved`, `UnderReview →
+    /// Rejected`); anything else fails with `InvalidReviewTransition`. Emits a
+    /// `SubmissionReviewStatusChanged` event carrying the previous and new
+    /// statuses.
+    pub fn update_submission_review_status(
+        env: Env,
+        submission_id: BytesN<32>,
+        caller: Address,
+        new_status: base::types::ReviewStatus,
+    ) -> Result<(), base::errors::Error> {
+        submission_logic::update_submission_review_status(env, submission_id, caller, new_status)
+    }
+
+    // ============================================================================
     // Notification Limits Configuration
     // ============================================================================
 
@@ -749,7 +895,7 @@ impl AutoShareContract {
     //
     // These paginated variants allow callers to read large collections safely.
     // `page_size` must not exceed `MAX_ENUMERATION_PAGE_SIZE` (100). Requests
-    // for larger pages are rejected with `Error::PageLimitExceeded`.
+    // for larger pages are rejected with `Error::PayloadExceedsMaxLength`.
     //
     // All results are deterministic: the same (offset, page_size) inputs
     // return the same records as long as the ledger state has not changed.
@@ -760,7 +906,7 @@ impl AutoShareContract {
     }
 
     /// Returns up to `page_size` AutoShare groups starting at `offset` (creation
-    /// order). Rejects requests where `page_size > 100` with `PageLimitExceeded`.
+    /// order). Rejects requests where `page_size > 100` with `PayloadExceedsMaxLength`.
     pub fn get_all_groups_paged(
         env: Env,
         offset: u32,
@@ -770,7 +916,7 @@ impl AutoShareContract {
     }
 
     /// Returns up to `page_size` audit records starting at `offset` (append
-    /// order). Rejects requests where `page_size > 100` with `PageLimitExceeded`.
+    /// order). Rejects requests where `page_size > 100` with `PayloadExceedsMaxLength`.
     pub fn get_audit_log_paged(
         env: Env,
         offset: u32,
@@ -780,7 +926,7 @@ impl AutoShareContract {
     }
 
     /// Returns up to `page_size` payment history records for `user` starting at
-    /// `offset`. Rejects requests where `page_size > 100` with `PageLimitExceeded`.
+    /// `offset`. Rejects requests where `page_size > 100` with `PayloadExceedsMaxLength`.
     pub fn get_user_payment_history_paged(
         env: Env,
         user: Address,
@@ -791,7 +937,7 @@ impl AutoShareContract {
     }
 
     /// Returns up to `page_size` payment history records for group `id` starting
-    /// at `offset`. Rejects requests where `page_size > 100` with `PageLimitExceeded`.
+    /// at `offset`. Rejects requests where `page_size > 100` with `PayloadExceedsMaxLength`.
     pub fn get_group_payment_history_paged(
         env: Env,
         id: BytesN<32>,
@@ -803,7 +949,7 @@ impl AutoShareContract {
 
     /// Returns up to `page_size` audit records for a specific notification
     /// starting at `offset`. Rejects requests where `page_size > 100` with
-    /// `PageLimitExceeded`.
+    /// `PayloadExceedsMaxLength`.
     pub fn get_notification_audit_paged(
         env: Env,
         notification_id: BytesN<32>,
@@ -817,6 +963,8 @@ impl AutoShareContract {
     // Network Configuration (Issue #1196)
     // ============================================================================
 
+    // The `get_network_id` view and `initialize_with_network` entry point are
+    // declared alongside the admin-management surface earlier in this impl.
     /// Stores the expected Stellar network passphrase for this deployment.
     ///
     /// Must be called by the admin. The passphrase is persisted so off-chain
@@ -878,8 +1026,9 @@ impl AutoShareContract {
     /// Get the complete reputation record for a sender.
     /// Includes successful deliveries, failed deliveries, and current score.
     pub fn get_sender_reputation(env: Env, sender: Address) -> base::reputation::SenderReputation {
-        reputation_logic::get_reputation(&env, &sender)
-            .unwrap_or_else(|_| base::reputation::SenderReputation::new(sender, base::clock::current_time(&env)))
+        reputation_logic::get_reputation(&env, &sender).unwrap_or_else(|_| {
+            base::reputation::SenderReputation::new(sender, base::clock::current_time(&env))
+        })
     }
 
     /// Get the reputation tier for a sender.
@@ -1025,10 +1174,7 @@ impl AutoShareContract {
     }
 
     /// Returns channel metadata for an AutoShare group / channel.
-    pub fn get_channel_metadata(
-        env: Env,
-        channel_id: BytesN<32>,
-    ) -> base::types::ChannelMetadata {
+    pub fn get_channel_metadata(env: Env, channel_id: BytesN<32>) -> base::types::ChannelMetadata {
         autoshare_logic::get_channel_metadata(env, channel_id).unwrap()
     }
 
@@ -1152,12 +1298,7 @@ impl AutoShareContract {
         operation: base::nonce::NonceOperation,
         nonce: u64,
     ) -> Result<bool, base::errors::Error> {
-        let record = nonce_logic::require_valid_authorization(
-            &env,
-            &signer,
-            operation,
-            nonce,
-        );
+        let record = nonce_logic::require_valid_authorization(&env, &signer, operation, nonce);
         match record {
             Ok(_) => Ok(false),
             Err(base::errors::Error::NonceExpired) => Ok(true),
@@ -1457,7 +1598,6 @@ pub mod test_utils;
 #[cfg(test)]
 mod tests {
     mod access_control_test;
-    mod event_payload_consistency_test;
     mod access_log_test;
     mod archive_notification_test;
     mod audit_log_test;
@@ -1469,36 +1609,42 @@ mod tests {
     mod channel_metadata_test;
     mod channel_subscription_test;
     mod clock_test;
-    mod event_compatibility_test;
-    mod event_regression_test;
-    mod expired_authorization_test;
-    mod expiration_test;
-    mod extended_coverage_test;
     mod deadline_extension_test;
+    mod enumeration_limit_test;
+    mod event_compatibility_test;
+    mod event_payload_consistency_test;
+    mod event_regression_test;
+    mod event_schema_version_test;
+    mod expiration_test;
+    mod expired_authorization_test;
+    mod extended_coverage_test;
     mod fuzz_test;
-    mod input_bounds_test;
+    mod group_withdrawal_test;
     mod initialization_state_test;
+    mod input_bounds_test;
+    mod invitation_test;
     mod metadata_validation_test;
     mod mock_token_test;
+    mod network_config_test;
+    mod nonce_replay_test;
     mod notification_lifetime_test;
     mod notification_test;
     mod notification_validation_test;
     mod notification_version_test;
-    mod network_config_test;
-    mod nonce_replay_test;
     mod ownership_transfer_test;
     mod pause_test;
     mod payload_validation_test;
     mod preferences_test;
     mod revocation_test;
-    mod event_schema_version_test;
     mod schema_version_test;
     mod state_snapshot_test;
-    mod storage_optimization_test;
     mod storage_lifecycle_test;
+    mod storage_optimization_test;
     mod storage_migration_test;
     mod structured_error_codes_test;
+    mod submission_review_test;
     mod subscription_cancellation_test;
+    mod task_metadata_test;
     mod subscription_pause_test;
     mod enumeration_limit_test;
     mod template_registry_test;
