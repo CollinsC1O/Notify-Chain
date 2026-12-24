@@ -111,6 +111,17 @@ pub enum Error {
     /// Triggered when a revision is attempted on a submission that is no longer
     /// in a revisable state.
     RevisionNotAllowed = 50,
+    /// Triggered when the network identifier is an empty string.
+    InvalidNetworkId = 48,
+    /// Triggered when an operation requires `initialize_admin` to have run first.
+    NotInitialized = 46,
+    /// Triggered when `initialize_admin` is called more than once.
+    AlreadyInitialized = 47,
+    /// Triggered when pausing an already-paused subscription, or consuming
+    /// usage from a paused one.
+    SubscriptionPaused = 49,
+    /// Triggered when resuming a subscription that is not paused.
+    SubscriptionNotPaused = 50,
 }
 
 // Aliases kept for backward source compatibility — callers that already reference
