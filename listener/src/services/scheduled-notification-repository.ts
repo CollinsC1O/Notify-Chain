@@ -201,13 +201,6 @@ export class ScheduledNotificationRepository {
         lock_expires_at = ?,
         processing_started_at = ?
       WHERE id IN (
-        SELECT id FROM scheduled_notifications
-        WHERE status = ?
-          AND recovery_state IS NULL
-          AND execute_at <= ?
-          AND (next_retry_at IS NULL OR next_retry_at <= ?)
-        ORDER BY priority ASC, execute_at ASC
-        LIMIT ?
         WITH due AS (
           SELECT
             id,
@@ -220,6 +213,7 @@ export class ScheduledNotificationRepository {
             ) AS group_rank
           FROM scheduled_notifications
           WHERE status = ?
+            AND recovery_state IS NULL
             AND execute_at <= ?
             AND (next_retry_at IS NULL OR next_retry_at <= ?)
         ),
@@ -402,22 +396,6 @@ export class ScheduledNotificationRepository {
   /**
    * Mark notification as completed
    */
-  async markAsCompleted(id: number, requestId?: string): Promise<void> {
-    assertScheduleTransition(NotificationStatus.PROCESSING, NotificationStatus.COMPLETED);
-    const sql = `
-      UPDATE scheduled_notifications
-      SET 
-        status = ?,
-        processing_completed_at = ?,
-        updated_at = ?,
-        processor_id = NULL,
-        lock_expires_at = NULL
-      WHERE id = ?
-    `;
-
-    const now = new Date().toISOString();
-    await this.db.run(sql, [NotificationStatus.COMPLETED, now, now, id]);
-  }
   async markAsCompleted(
     id: number,
     requestId?: string,
@@ -1185,7 +1163,6 @@ export class ScheduledNotificationRepository {
    */
   async updatePendingFields(
     id: number,
-    updates: { executeAt?: Date
     updates: { executeAt?: Date; priority?: number },
   ): Promise<boolean> {
     const sets: string[] = ['updated_at = ?'];

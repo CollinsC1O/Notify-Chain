@@ -19,6 +19,8 @@ import { pollingMetrics } from './polling-metrics';
 import { RpcRateLimiter } from './rpc-rate-limiter';
 import { normalizeSorobanEvent } from './event-normalization';
 import { provenanceDiagnostic, validateEventProvenance } from './event-provenance';
+import { eventSourceMetadataFromProvenance } from './event-source-metadata';
+import { eventTransformationProfiles } from './event-transformation-profiles';
 import { EventQuarantineController } from './event-quarantine';
 import { StellarRpcManager } from './stellar-rpc-manager';
 import {
@@ -662,6 +664,9 @@ export class EventSubscriber {
         ...provenanceDiagnostic(provenance.provenance),
       });
     }
+    const sourceMetadata = eventSourceMetadataFromProvenance(
+      provenance.ok ? provenance.provenance : null,
+    );
     timer.end('decodeValidation');
     const isDryRun = this.config.dryRun === true;
 
@@ -711,6 +716,20 @@ export class EventSubscriber {
       });
     }
 
+    const transformation = eventTransformationProfiles.transform(
+      {
+        eventId: normalized.event.eventId,
+        contractAddress: normalized.event.contractAddress,
+        eventName,
+        ledger: normalized.event.ledger,
+        type: normalized.event.eventType,
+        topic: normalized.event.topic,
+        value: normalized.event.value,
+        txHash: normalized.event.txHash ?? undefined,
+      },
+      { network: this.config.stellarNetwork ?? undefined },
+    );
+
     const displayEvent = eventRegistry.addFromInput({
       eventId: event.id,
       contractAddress: contractConfig.address,
@@ -721,6 +740,11 @@ export class EventSubscriber {
       value: event.value,
       txHash: event.txHash,
       txMetadata,
+      sourceMetadata: sourceMetadata ?? undefined,
+      ...(transformation.transformedPayload !== null
+        ? { transformedPayload: transformation.transformedPayload }
+        : {}),
+      transformation: transformation.summary,
     });
     timer.end('persistence');
 
