@@ -363,6 +363,8 @@ Compare to Ethereum:
 
 ## 📚 Resources
 
+- [TaskBounty Contributor Workflow Handbook](./CONTRIBUTOR_WORKFLOW_HANDBOOK.md) -
+  discover tasks, submit work, track approval, receive rewards, and handle disputes
 - [Stellar Documentation](https://developers.stellar.org/)
 - [Soroban Documentation](https://soroban.stellar.org/docs)
 - [Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools)
