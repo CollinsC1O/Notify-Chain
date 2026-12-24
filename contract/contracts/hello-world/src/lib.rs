@@ -837,8 +837,8 @@ impl AutoShareContract {
 
     /// Returns the network passphrase stored for this deployment, or `None` if
     /// [`set_network_id`] has not been called.
-    pub fn get_network_id(env: Env) -> Option<String> {
-        autoshare_logic::get_network_id(env)
+    pub fn get_network_passphrase(env: Env) -> Option<String> {
+        autoshare_logic::get_network_passphrase(env)
     }
 
     /// Validates that `expected_passphrase` matches the stored network identifier.
@@ -1311,6 +1311,143 @@ impl AutoShareContract {
     ) -> Result<base::channel::BatchSubscribeResult, base::errors::Error> {
         channel_logic::batch_subscribe(env, channel_ids, subscriber)
     }
+
+    // ============================================================================
+    // Task 1 — Contributor Deadline Extension Requests
+    // ============================================================================
+
+    /// Submits a deadline extension request for a task on behalf of a contributor.
+    ///
+    /// The caller must be the task creator. The task must be active and
+    /// `proposed_deadline` must be strictly later than the current deadline.
+    /// Emits `DeadlineExtensionRequested`.
+    pub fn request_deadline_extension(
+        env: Env,
+        task_id: BytesN<32>,
+        requester: Address,
+        proposed_deadline: u64,
+        reason: Option<String>,
+    ) -> Result<(), base::errors::Error> {
+        autoshare_logic::request_deadline_extension(
+            env, task_id, requester, proposed_deadline, reason,
+        )
+    }
+
+    /// Returns the extension request stored for `(task_id, requester)`.
+    pub fn get_extension_request(
+        env: Env,
+        task_id: BytesN<32>,
+        requester: Address,
+    ) -> Result<base::types::ExtensionRequest, base::errors::Error> {
+        autoshare_logic::get_extension_request(env, task_id, requester)
+    }
+
+    /// Approves (`approve = true`) or rejects (`approve = false`) a pending
+    /// extension request. Only the task owner may call this.
+    /// Emits `DeadlineExtensionDecided`.
+    pub fn decide_extension_request(
+        env: Env,
+        task_id: BytesN<32>,
+        owner: Address,
+        requester: Address,
+        approve: bool,
+    ) -> Result<(), base::errors::Error> {
+        autoshare_logic::decide_extension_request(env, task_id, owner, requester, approve)
+    }
+
+    // ============================================================================
+    // Task 2 — Submission Revision Counter & Traceable History
+    // ============================================================================
+
+    /// Revises a submission with new content before the owner has reviewed it.
+    ///
+    /// Increments the revision counter, archives the previous content, and
+    /// stores the new content. Emits `SubmissionRevised`.
+    pub fn revise_submission(
+        env: Env,
+        submission_id: BytesN<32>,
+        submitter: Address,
+        new_content: String,
+    ) -> Result<(), base::errors::Error> {
+        autoshare_logic::revise_submission(env, submission_id, submitter, new_content)
+    }
+
+    /// Returns the revision snapshot for a specific previous revision number.
+    pub fn get_revision_record(
+        env: Env,
+        submission_id: BytesN<32>,
+        revision: u32,
+    ) -> Result<base::types::RevisionRecord, base::errors::Error> {
+        autoshare_logic::get_revision_record(env, submission_id, revision)
+    }
+
+    /// Returns all revision snapshots for a submission in ascending order.
+    pub fn get_revision_history(
+        env: Env,
+        submission_id: BytesN<32>,
+    ) -> Vec<base::types::RevisionRecord> {
+        autoshare_logic::get_revision_history(env, submission_id)
+    }
+
+    // ============================================================================
+    // Task 3 — Role Classifications for AutoShare Group Membership
+    // ============================================================================
+
+    /// Returns the role (`Admin` = 1, `Member` = 0) of `member` in `group_id`.
+    pub fn get_member_role(
+        env: Env,
+        group_id: BytesN<32>,
+        member: Address,
+    ) -> Result<base::types::MemberRole, base::errors::Error> {
+        autoshare_logic::get_member_role(env, group_id, member)
+    }
+
+    /// Changes the role of `target_member` in `group_id`.
+    ///
+    /// `caller` must hold the `Admin` role for the group. Demoting the last
+    /// admin is rejected. Emits `MemberRoleUpdated`.
+    pub fn change_member_role(
+        env: Env,
+        group_id: BytesN<32>,
+        caller: Address,
+        target_member: Address,
+        new_role: base::types::MemberRole,
+    ) -> Result<(), base::errors::Error> {
+        autoshare_logic::change_member_role(env, group_id, caller, target_member, new_role)
+    }
+
+    // ============================================================================
+    // Task 4 — Functional Category Identifiers for TaskBounty Records
+    // ============================================================================
+
+    /// Assigns a functional category to a TaskBounty record.
+    ///
+    /// Only the task creator may call this. The task must not be revoked or
+    /// expired. Emits `TaskCategoryAssigned` carrying the category slug.
+    pub fn set_task_category(
+        env: Env,
+        task_id: BytesN<32>,
+        caller: Address,
+        category: base::types::TaskCategory,
+    ) -> Result<(), base::errors::Error> {
+        autoshare_logic::set_task_category(env, task_id, caller, category)
+    }
+
+    /// Returns the `OptTaskCategory` assigned to `task_id` (`None` variant if unset).
+    pub fn get_task_category(
+        env: Env,
+        task_id: BytesN<32>,
+    ) -> Result<base::types::OptTaskCategory, base::errors::Error> {
+        autoshare_logic::get_task_category(env, task_id)
+    }
+
+    /// Returns all active tasks assigned the given category (audit-log order).
+    pub fn get_tasks_by_category(
+        env: Env,
+        category: base::types::TaskCategory,
+    ) -> Vec<base::types::ScheduledNotification> {
+        autoshare_logic::get_tasks_by_category(env, category)
+    }
 }
 
 #[cfg(test)]
@@ -1359,12 +1496,16 @@ mod tests {
     mod state_snapshot_test;
     mod storage_optimization_test;
     mod storage_lifecycle_test;
+    mod storage_migration_test;
     mod structured_error_codes_test;
     mod subscription_cancellation_test;
     mod subscription_pause_test;
     mod enumeration_limit_test;
-    mod network_config_test;
     mod template_registry_test;
     mod test_utils_test;
     mod version_test;
+    mod contributor_extension_test;
+    mod submission_revision_test;
+    mod member_role_test;
+    mod task_category_test;
 }
