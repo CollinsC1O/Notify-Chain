@@ -128,6 +128,18 @@ impl TaskBountyContract {
         task::cancel_task(&env, task_id, poster)
     }
 
+    /// Configure how long the poster has to review each submission on this
+    /// task. Poster only; allowed while the task is open with no submissions.
+    pub fn set_review_period(env: Env, task_id: u64, poster: Address, period: u64) {
+        poster.require_auth();
+        task::set_review_period(&env, task_id, poster, period)
+    }
+
+    /// Review period (seconds) for a task; the default when not configured.
+    pub fn get_review_period(env: Env, task_id: u64) -> u64 {
+        task::get_review_period(&env, task_id)
+    }
+
     pub fn get_task(env: Env, task_id: u64) -> Task {
         storage::get_task(&env, task_id)
     }

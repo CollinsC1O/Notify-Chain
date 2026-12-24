@@ -202,6 +202,7 @@ pub enum Error {
     InvalidResolutionPeriod = 24,
     NoPendingTransfer = 25,
     TransferAlreadyPending = 26,
-    InvalidRewardAllocation = 27,
+    /// Review period outside [MIN_REVIEW_PERIOD, MAX_REVIEW_PERIOD].
+    InvalidReviewPeriod = 27,
 
 }

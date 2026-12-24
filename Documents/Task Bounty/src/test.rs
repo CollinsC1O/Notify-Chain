@@ -1159,3 +1159,139 @@ fn test_custom_resolution_period_applied_to_new_disputes() {
     let dispute = client.get_dispute(&1u64);
     assert_eq!(dispute.resolution_deadline, now + 3_600);
 }
+
+// ============================================================================
+// Configurable review periods
+// ============================================================================
+
+fn create_open_task(
+    env: &Env,
+    client: &TaskBountyContractClient,
+    poster: &Address,
+    token_client: &token::Client,
+) -> u64 {
+    client.create_task(
+        poster,
+        &String::from_str(env, "Task"),
+        &String::from_str(env, "Description"),
+        &token_client.address,
+        &10_000_000,
+        &(env.ledger().timestamp() + 86400),
+        &3,
+    )
+}
+
+#[test]
+fn test_review_period_defaults_when_not_configured() {
+    let (env, poster, _, _, token_client, contract_id) = setup_test();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let task_id = create_open_task(&env, &client, &poster, &token_client);
+
+    assert_eq!(client.get_review_period(&task_id), storage::DEFAULT_REVIEW_PERIOD);
+}
+
+#[test]
+fn test_poster_can_configure_review_period() {
+    let (env, poster, _, _, token_client, contract_id) = setup_test();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let task_id = create_open_task(&env, &client, &poster, &token_client);
+
+    let three_days = 3 * 24 * 3600;
+    client.set_review_period(&task_id, &poster, &three_days);
+
+    assert_eq!(client.get_review_period(&task_id), three_days);
+}
+
+#[test]
+fn test_set_review_period_emits_event() {
+    use soroban_sdk::{symbol_short, testutils::Events, vec, IntoVal};
+
+    let (env, poster, _, _, token_client, contract_id) = setup_test();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let task_id = create_open_task(&env, &client, &poster, &token_client);
+
+    let period: u64 = 2 * 24 * 3600;
+    client.set_review_period(&task_id, &poster, &period);
+
+    let last = env.events().all().last().unwrap();
+    assert_eq!(
+        vec![&env, last],
+        vec![
+            &env,
+            (
+                contract_id.clone(),
+                (symbol_short!("review"), symbol_short!("period")).into_val(&env),
+                (task_id, poster.clone(), period).into_val(&env),
+            ),
+        ]
+    );
+}
+
+#[test]
+fn test_review_periods_are_per_task() {
+    let (env, poster, _, _, token_client, contract_id) = setup_test();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let first = create_open_task(&env, &client, &poster, &token_client);
+    let second = create_open_task(&env, &client, &poster, &token_client);
+
+    client.set_review_period(&first, &poster, &(24 * 3600));
+
+    assert_eq!(client.get_review_period(&first), 24 * 3600);
+    assert_eq!(client.get_review_period(&second), storage::DEFAULT_REVIEW_PERIOD);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #3)")] // Unauthorized
+fn test_non_poster_cannot_configure_review_period() {
+    let (env, poster, contributor, _, token_client, contract_id) = setup_test();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let task_id = create_open_task(&env, &client, &poster, &token_client);
+
+    client.set_review_period(&task_id, &contributor, &(24 * 3600));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #27)")] // InvalidReviewPeriod
+fn test_review_period_below_minimum_rejected() {
+    let (env, poster, _, _, token_client, contract_id) = setup_test();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let task_id = create_open_task(&env, &client, &poster, &token_client);
+
+    client.set_review_period(&task_id, &poster, &(storage::MIN_REVIEW_PERIOD - 1));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #27)")] // InvalidReviewPeriod
+fn test_review_period_above_maximum_rejected() {
+    let (env, poster, _, _, token_client, contract_id) = setup_test();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let task_id = create_open_task(&env, &client, &poster, &token_client);
+
+    client.set_review_period(&task_id, &poster, &(storage::MAX_REVIEW_PERIOD + 1));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #5)")] // InvalidTaskStatus
+fn test_review_period_locked_after_first_submission() {
+    let (env, poster, contributor, _, token_client, contract_id) = setup_test();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+    let task_id = create_open_task(&env, &client, &poster, &token_client);
+
+    client.submit_work(
+        &task_id,
+        &contributor,
+        &String::from_str(&env, "ipfs://QmXxxx"),
+        &String::from_str(&env, "Completed work"),
+    );
+
+    client.set_review_period(&task_id, &poster, &(24 * 3600));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #1)")] // TaskNotFound
+fn test_review_period_for_unknown_task_rejected() {
+    let (env, poster, _, _, _, contract_id) = setup_test();
+    let client = TaskBountyContractClient::new(&env, &contract_id);
+
+    client.set_review_period(&999, &poster, &(24 * 3600));
+}

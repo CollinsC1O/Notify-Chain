@@ -14,6 +14,15 @@ const DISPUTE_RESOLUTION_PERIOD: &str = "DISP_PERIOD";
 // Default resolution period: 7 days in seconds
 pub const DEFAULT_RESOLUTION_PERIOD: u64 = 7 * 24 * 3600;
 
+// Per-task review period: how long the poster has to review a submission.
+const REVIEW_PERIOD: &str = "REV_PERIOD";
+/// Review period used when the task creator has not configured one: 7 days.
+pub const DEFAULT_REVIEW_PERIOD: u64 = 7 * 24 * 3600;
+/// Shortest review period a task creator may configure: 1 hour.
+pub const MIN_REVIEW_PERIOD: u64 = 3600;
+/// Longest review period a task creator may configure: 90 days.
+pub const MAX_REVIEW_PERIOD: u64 = 90 * 24 * 3600;
+
 // Task storage
 pub fn get_task(env: &Env, task_id: u64) -> Task {
     let key = (TASK_COUNTER, task_id);
@@ -180,6 +189,21 @@ pub fn set_resolution_period(env: &Env, period: u64) {
     env.storage()
         .instance()
         .set(&DISPUTE_RESOLUTION_PERIOD, &period);
+}
+
+/// Returns the review period (seconds) for a task, or the default if unset.
+pub fn get_review_period(env: &Env, task_id: u64) -> u64 {
+    let key = (REVIEW_PERIOD, task_id);
+    env.storage()
+        .persistent()
+        .get(&key)
+        .unwrap_or(DEFAULT_REVIEW_PERIOD)
+}
+
+/// Sets the review period for a task (validation is in the caller).
+pub fn set_review_period(env: &Env, task_id: u64, period: u64) {
+    let key = (REVIEW_PERIOD, task_id);
+    env.storage().persistent().set(&key, &period);
 }
 
 // Pending admin transfer
