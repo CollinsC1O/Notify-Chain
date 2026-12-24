@@ -310,7 +310,6 @@ function loadCleanupConfig(): AppCleanupConfig {
       executionLogs: parseOptionalIntegerEnv('EXECUTION_LOG_RETENTION_MS'),
       rateLimitEvents: parseOptionalIntegerEnv('RATE_LIMIT_EVENT_RETENTION_MS'),
     },
-    notificationRetentionMs: parseIntegerEnv('NOTIFICATION_RETENTION_MS', String(7 * 24 * 60 * 60 * 1000)),
     notificationRetentionMs: parseIntegerEnv(
       'NOTIFICATION_RETENTION_MS',
       String(7 * 24 * 60 * 60 * 1000),
@@ -336,7 +335,6 @@ function loadAnalyticsConfig(): AnalyticsConfig {
 function loadRetrySchedulerConfig(policy: RetryPolicyOptions): RetrySchedulerOptions {
   return {
     enabled: trimEnv('RETRY_SCHEDULER_ENABLED') !== 'false',
-    webhookTimeoutMs: parseIntegerEnv('WEBHOOK_DELIVERY_TIMEOUT_MS', '10000'),
     pollIntervalMs: parseIntegerEnv('RETRY_SCHEDULER_POLL_INTERVAL_MS', '15000'),
     lockTimeoutMs: parseIntegerEnv('RETRY_SCHEDULER_LOCK_TIMEOUT_MS', '60000'),
     processorId: trimEnv('RETRY_SCHEDULER_PROCESSOR_ID'),
@@ -351,10 +349,6 @@ function loadRetrySchedulerConfig(policy: RetryPolicyOptions): RetrySchedulerOpt
     // types are worth retrying.
     maxAttempts: policy.maxAttempts,
     retryableFailureTypes: policy.retryableFailureTypes,
-    webhookTimeoutMs: parseIntegerEnv(
-      'WEBHOOK_TIMEOUT_MS',
-      String(DEFAULT_WEBHOOK_TIMEOUT_MS)
-    ),
     webhookTimeoutMs: parseIntegerEnv('WEBHOOK_TIMEOUT_MS', String(DEFAULT_WEBHOOK_TIMEOUT_MS)),
   };
 }
@@ -590,6 +584,7 @@ export function loadConfig(): Config {
       timingBufferMs: parseIntegerEnv('SCHEDULER_TIMING_BUFFER_MS', '60000'),
       recoveryPolicy: parseScheduleRecoveryPolicy(),
       missedSchedulePolicy: parseMissedSchedulePolicy(trimEnv('SCHEDULER_MISSED_POLICY')),
+      maxSchedulingHorizonMs: loadMaxSchedulingHorizonMs(),
     },
     retryScheduler: loadRetrySchedulerConfig(retryPolicy),
     retryPolicy,
@@ -678,13 +673,6 @@ export function validateConfig(config: Config): void {
         if (url.protocol !== 'http:' && url.protocol !== 'https:') {
           errors.push(
             `Fallback RPC URL at index ${idx} must use HTTP or HTTPS protocol (received: "${url.protocol}").`
-          );
-        }
-      } catch {
-        errors.push(
-          `Fallback RPC URL at index ${idx} is not a valid URL (received: "${fbUrl}").`
-        );
-            `Fallback RPC URL at index ${idx} must use HTTP or HTTPS protocol (received: "${url.protocol}").`,
           );
         }
       } catch {
