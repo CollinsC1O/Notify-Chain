@@ -128,6 +128,9 @@ stellar contract deploy \
 
 ## 📖 Usage
 
+- Participant/contributor workflow: [PARTICIPANT_GUIDE.md](PARTICIPANT_GUIDE.md)
+
+
 ### Creating a Task
 
 ```rust
